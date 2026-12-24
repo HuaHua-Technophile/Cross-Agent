@@ -12,10 +12,8 @@ function audit(name,bytes){
   if(/(^|\/)(\.env(?:\.|$)|node_modules|runtime|\.git|\.codex|\.workbuddy|\.office-raccoon)(\/|$)|\.(pem|key|sqlite3?|db|log|jsonl|pyc|exe|asar|zip|tgz)$/i.test(name)||name.includes('..'))
     throw Error('Forbidden path: '+name);
   const body=bytes.toString('utf8');
-  if(bytes.includes(0)&&name!=='assets/banner.png')throw Error('Unexpected binary: '+name);
+  if(bytes.includes(0))throw Error('Unexpected binary: '+name);
   for(const [kind,re] of rules){
-    // The original generated banner carries signed C2PA asset and claim IDs.
-    if(kind==='fixed session identifier'&&name==='assets/banner.png'&&bytes.includes('caBX')&&bytes.includes('urn:c2pa:'))continue;
     if(re.test(body))throw Error(kind+' in '+name);
   }
 }

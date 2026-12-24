@@ -1,4 +1,4 @@
-![Cross-Agent desktop AI orchestration](assets/banner.png)
+![Cross-Agent desktop AI orchestration](assets/banner.svg)
 
 # Cross-Agent · Desktop AI orchestration for Windows
 
@@ -6,7 +6,7 @@
 
 Use one CLI or stdio MCP server to send tasks to **Tencent WorkBuddy** and **SenseTime Raccoon**. Continue in the same native desktop conversation using its session and turn IDs. A host can coordinate independent sessions and pass selected results between them.
 
-The banner illustrates the wider AI ecosystem. This unofficial v0.1.0 preview ships **two adapters only**. No vendor endorsement is implied.
+The banner illustrates the wider AI ecosystem. This unofficial v0.1.1 preview ships **two adapters only**. No vendor endorsement is implied.
 
 | Adapter | Client compatibility | Delivery |
 |---|---|---|
@@ -56,4 +56,4 @@ Run `node $ca mcp` for read-only diagnostics. A live server requires `node $ca m
 
 Run `pnpm test` for offline checks, `pnpm run test:desktop` for isolated client-backed fixtures, and `pnpm run audit:public` before packaging. See [release checks](docs/release.md) and [contributing](CONTRIBUTING.md).
 
-[Apache-2.0](LICENSE). Product names and trademarks belong to their owners. The banner is AI-generated.
+[Apache-2.0](LICENSE). Product names and trademarks belong to their owners. The [vector banner](assets/banner.svg) uses [Lobe Icons](https://github.com/lobehub/lobe-icons) under the [MIT license](assets/icons-LICENSE.txt).

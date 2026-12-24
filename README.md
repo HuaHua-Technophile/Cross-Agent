@@ -1,4 +1,4 @@
-![Cross-Agent 桌面 AI 协作网络](assets/banner.png)
+![Cross-Agent 桌面 AI 协作网络](assets/banner.svg)
 
 # Cross-Agent · 国产桌面 AI 多智能体协作
 
@@ -6,7 +6,7 @@
 
 **从命令行或 MCP 客户端向腾讯 WorkBuddy、商汤小浣熊派单，在原来的桌面会话里继续交流。** 你可以让一个助手检查代码，再把筛选过的结论交给另一个助手复核。每个产品保留各自的工作目录、会话和模型。
 
-横幅中的图标展示 AI 生态。**v0.1.0 仅提供下表两款适配器**，其他图标不代表已接入或获得厂商背书。
+横幅中的图标展示 AI 生态。**v0.1.1 仅提供下表两款适配器**，其他图标不代表已接入或获得厂商背书。
 
 | Windows 桌面客户端 | 接入方式 | 首版边界 |
 | --- | --- | --- |
@@ -100,4 +100,4 @@ node $ca mcp --live --allow-dir $dir
 - `pnpm test` 运行离线测试，`pnpm run test:desktop` 还需兼容的小浣熊安装，使用测试账号目录和模拟进程。
 - [贡献指南](CONTRIBUTING.md) · [本地发布检查](docs/release.md) · [Apache-2.0](LICENSE)
 
-产品名及商标归各自权利人所有。横幅为 AI 生成的示意图。
+产品名及商标归各自权利人所有。[横幅](assets/banner.svg)用 SVG 绘制，品牌图标取自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，详见[图标许可](assets/icons-LICENSE.txt)。
