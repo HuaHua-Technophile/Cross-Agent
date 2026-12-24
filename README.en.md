@@ -6,7 +6,7 @@
 
 Use one CLI or stdio MCP server to send tasks to **Tencent WorkBuddy** and **SenseTime Raccoon**. Continue in the same native desktop conversation using its session and turn IDs. A host can coordinate independent sessions and pass selected results between them.
 
-The banner shows 16 AI products, including Doubao, DeepSeek and ChatGPT. This unofficial v0.1.2 preview ships **two adapters only**. No vendor endorsement is implied.
+The banner shows 11 agent harnesses and desktop assistants, including ChatGPT, Claude Code and Doubao. This unofficial v0.1.3 preview ships **two adapters only**. No vendor endorsement is implied.
 
 | Adapter | Client compatibility | Delivery |
 |---|---|---|
@@ -56,4 +56,4 @@ Run `node $ca mcp` for read-only diagnostics. A live server requires `node $ca m
 
 Run `pnpm test` for offline checks, `pnpm run test:desktop` for isolated client-backed fixtures, and `pnpm run audit:public` before packaging. See [release checks](docs/release.md) and [contributing](CONTRIBUTING.md).
 
-[Apache-2.0](LICENSE). Product names and trademarks belong to their owners. The [vector banner](assets/banner.svg) uses [Lobe Icons](https://github.com/lobehub/lobe-icons) under the [MIT license](assets/icons-LICENSE.txt) and outlined [Inter](assets/inter-LICENSE.txt) lettering.
+[Apache-2.0](LICENSE). Product names and trademarks belong to their owners. The [SVG banner](assets/banner.svg) embeds the original Doubao, SenseTime Raccoon, Qwen Work, Trae CN, AStudio, CodeArts Agent and WorkBuddy icons from their Windows apps. Other brand marks use [Lobe Icons](https://github.com/lobehub/lobe-icons) under the [MIT license](assets/icons-LICENSE.txt) and outlined [Inter](assets/inter-LICENSE.txt) lettering.

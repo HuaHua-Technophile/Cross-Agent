@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+Switched to a 11-product grid of agent harnesses and desktop assistants. Seven tiles embed original Windows app icons, including Doubao and SenseTime Raccoon. No runtime changes.
+
 ## 0.1.2
 
 The project wordmark now leads the banner. All 16 ecosystem icons share one grid, with visible names and a dedicated Doubao portrait and label. Adapter support is unchanged.
