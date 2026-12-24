@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="only dark">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cross-Agent · Windows 桌面 AI 协作 | WorkBuddy 与商汤小浣熊</title>
+<meta name="description" content="通过 CLI 或 MCP 向腾讯 WorkBuddy、商汤小浣熊派单，在原桌面会话中继续交流。查看 Windows 兼容版本、安装命令和使用示例。">
+<meta property="og:title" content="Cross-Agent · 桌面 AI 协作">
+<meta property="og:description" content="从命令行派单，回到桌面继续聊。支持腾讯 WorkBuddy 和商汤小浣熊。">
+<meta property="og:url" content="https://crossagent.hua31.com/">
+<meta property="og:type" content="website">
+<link rel="canonical" href="https://crossagent.hua31.com/">
+<link rel="icon" href="./mark.svg" type="image/svg+xml">
+<style>:root{color-scheme:only light;background:#e9effe}:root[data-theme=dark],:root[data-theme=oled]{color-scheme:only dark;background:#071129}:root[data-theme=oled]{background:black}</style>
+<link href="./site.css" rel="stylesheet">
+<script defer src="./site.js"></script>
+</head>
+<body>
+<div class="sky" aria-hidden="true"><canvas></canvas></div>
+<header class="surface">
+ <a class="brand" href="#home"><img src="./mark.svg" alt="">Cross-Agent</a>
+ <nav><a href="#adapters">适配器</a><a href="#setup">安装</a><a href="#faq">常见问题</a></nav>
+ <div class="actions"><button id="display" aria-label="外观设置" aria-haspopup="dialog" title="外观设置"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg></button>
+ <a class="git" href="https://github.com/HuaHua-Technophile/Cross-Agent" aria-label="GitHub 仓库"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.57.1.78-.25.78-.55v-2.13c-3.2.7-3.87-1.35-3.87-1.35-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.95.11-.74.41-1.25.74-1.54-2.55-.29-5.24-1.28-5.24-5.7 0-1.25.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.09 0 4.43-2.7 5.41-5.26 5.7.42.36.78 1.06.78 2.14v3.12c0 .3.21.66.79.55A11.5 11.5 0 0 0 12 .7Z"/></svg><span>GitHub ↗</span></a></div>
+</header>
+<main class="surface" tabindex="-1">
+<div class="wrap">
+ <section id="home">
+  <div class="intro">
+   <a class="version" href="https://github.com/HuaHua-Technophile/Cross-Agent/releases/tag/v0.1.6"><i></i> v0.1.6 <b>·</b> Windows 预览版 ↗</a>
+   <h1>Cross<span>-Agent</span></h1>
+   <h2>命令行派单，桌面端续聊。</h2>
+   <p>从 Codex、CLI 或 MCP 把任务交给 WorkBuddy 和商汤小浣熊。指定本地项目，直接在原会话查看结果、继续追问。</p>
+   <div class="cta"><a class="primary" href="https://github.com/HuaHua-Technophile/Cross-Agent/releases/download/v0.1.6/Cross-Agent-0.1.6.zip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载 ZIP</a><a class="secondary" href="#setup">安装指南 ↓</a></div>
+  </div>
+  <div class="demo">
+    <div class="demohead"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><span>会话演示</span><span>01 / 02</span></div>
+    <div class="terminal"><span>❯</span> cross-agent send <em>workbuddy</em> --live</div>
+    <div class="chat"><div class="who"><img src="./workbuddy.svg" alt="">WorkBuddy<small>示例项目</small></div>
+     <div class="bubble" id="question">记住代号「白鹭」，计算 276 + 139。</div>
+     <div class="reply" aria-live="polite">白鹭 <strong>415</strong></div>
+    </div>
+    <div class="demobottom"><span>示例数据 · 不调用模型</span><button id="next">查看续聊 →</button></div>
+  </div>
+ </section>
+ <section id="adapters"><div class="kicker">01 / ADAPTERS</div><h2>桌面客户端适配</h2>
+  <div class="pair">
+   <article><img src="./workbuddy.svg" alt=""><div><h3>腾讯 WorkBuddy</h3><small>5.13.2 · 本地扩展</small></div><p>按项目名称或绝对路径派单。安装扩展后重启一次，往后可在普通启动状态下创建任务、接手续聊。</p><a href="https://github.com/HuaHua-Technophile/Cross-Agent/tree/main/packages/workbuddy">查看 WorkBuddy 适配器 ↗</a></article>
+   <article><img src="./raccoon.svg" alt=""><div><h3>商汤小浣熊</h3><small>1.3.7 · Box Agent 1.0.10</small></div><p>通过本机 ACP 进程执行任务，结果写入桌面会话。客户端升级后需重新检查兼容性，侧栏未更新时可切换页面。</p><a href="https://github.com/HuaHua-Technophile/Cross-Agent/tree/main/packages/raccoon">查看小浣熊适配器 ↗</a></article>
+  </div>
+ </section>
+ <section id="setup"><div class="kicker">02 / QUICK START</div><h2>安装与自检</h2>
+  <p>先安装 Node.js 24.13+。使用 WorkBuddy 还需要 Python 3.11+ 和 PowerShell 7。请先备份本地数据，从托盘退出 WorkBuddy，再在解压目录中打开 PowerShell。</p>
+  <div class="tabs" role="group" aria-label="选择适配器"><button data-target="all" aria-pressed="true">全部安装</button><button data-target="workbuddy" aria-pressed="false">WorkBuddy</button><button data-target="raccoon" aria-pressed="false">小浣熊</button></div>
+  <div class="snippet"><button id="copy" aria-live="polite">复制命令</button><pre><code id="commands">node setup.cjs install all
+node setup.cjs status</code></pre></div>
+  <p>打开已登录的客户端，按 <a href="https://github.com/HuaHua-Technophile/Cross-Agent#-安装与卸载">README</a> 运行自检。请保留解压目录，卸载时需使用同一版本。<a href="https://github.com/HuaHua-Technophile/Cross-Agent/releases/download/v0.1.6/SHA256SUMS-0.1.6.txt">下载校验值 ↗</a></p>
+ </section>
+ <section id="faq"><div class="kicker">03 / FAQ</div><h2>常见问题</h2>
+  <details><summary>模型额度与文件权限</summary><p>下载和自检不会提交模型任务。真实派单会使用桌面端账号，可能消耗额度。目录参数不提供系统级隔离，请先在测试目录中验证。</p></details>
+  <details><summary>接入 Codex 和其他 MCP 客户端</summary><p>将统一 CLI 作为 stdio 服务启动。默认只提供自检，真实派单需显式开启并指定授权目录。<a href="https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/docs/integration.md">查看 MCP 配置 ↗</a></p></details>
+  <details><summary>停止派单与卸载</summary><p>先结束所有任务并退出客户端，回到解压目录运行 <code>node setup.cjs uninstall all</code>。卸载会保留原生聊天和项目文件。遇到冲突时，先查看<a href="https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/docs/installation.md">安装说明</a>，不要强行覆盖。</p></details>
+ </section>
+ <footer><span>Cross-Agent · Apache-2.0 · 非官方项目</span><a href="https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/README.en.md">English docs ↗</a><a href="https://hua31.com/">HUAHUA ↗</a></footer>
+</div></main>
+<dialog id="prefs"><form method="dialog"><div class="dialoghead"><h2>外观设置</h2><button aria-label="关闭">×</button></div></form>
+<div class="controls"></div><button id="reset">恢复默认</button></dialog>
+</body></html>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -10 136 132"><defs><linearGradient id="brand" x2="1" y2=".1"><stop stop-color="#0077fd"/><stop offset=".62" stop-color="#4355f5"/><stop offset="1" stop-color="#733af0"/></linearGradient><linearGradient id="ocean"><stop stop-color="#00e2d1"/><stop offset=".44" stop-color="#00a4ff"/><stop offset="1" stop-color="#505bfe"/></linearGradient></defs>
+ <path fill="url(#brand)" d="M0 13H20Q32 13 40 24L79 78H97V62L128 88L97 114V97H76Q66 97 59 87L20 34H0Z"/>
+ <path fill="#152459" opacity=".45" d="M59 87L44 66L56 47L71 67Z"/>
+ <path fill="url(#ocean)" d="M0 78H20L59 24Q66 13 76 13H97V-3L128 23L97 50V34H79L40 87Q32 97 20 97H0Z"/>
+</svg>
