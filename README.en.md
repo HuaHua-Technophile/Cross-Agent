@@ -6,7 +6,7 @@
 
 Use one CLI or stdio MCP server to send tasks to **Tencent WorkBuddy** and **SenseTime Raccoon**. Continue in the same native desktop conversation using its session and turn IDs. A host can coordinate independent sessions and pass selected results between them.
 
-The banner shows 11 agent harnesses and desktop assistants, including ChatGPT, Claude Code and Doubao. This unofficial v0.1.4 preview ships **two adapters only**. No vendor endorsement is implied.
+The banner shows 11 desktop AI apps, including ChatGPT, Antigravity, Claude Desktop and Grok Build. This unofficial v0.1.5 preview ships **two adapters only**. No vendor endorsement is implied.
 
 | Adapter | Client compatibility | Delivery |
 |---|---|---|

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+Use the Antigravity and Claude Desktop icons and names in the desktop product grid. CLI usage remains unchanged.
+
 ## 0.1.4
 
 Grouped four international tools in the first banner row and seven Chinese products in the next two rows. No runtime changes.

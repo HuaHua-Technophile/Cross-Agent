@@ -33,7 +33,8 @@ test('Both READMEs use the same self-contained SVG banner',()=>{
   assert.equal([...svg.matchAll(/xlink:href="#card"/g)].length,11);
   assert.match(svg,/<title>豆包<\/title>/);
   assert.doesNotMatch(svg,/workbuddy-station|raccoon-station/);
-  const names=["ChatGPT","Gemini CLI","Claude Code","Grok Build","WorkBuddy","Trae CN","AStudio","CodeArts Agent","商汤小浣熊","千问办公","豆包"];
+  const names=["ChatGPT","Antigravity","Claude Desktop","Grok Build","WorkBuddy","Trae CN","AStudio","CodeArts Agent","商汤小浣熊","千问办公","豆包"];
+  assert.doesNotMatch(svg,/geminicli|claudecode|Gemini CLI|Claude Code/i);
   const positions=[...svg.matchAll(/<g id="icon-[^"]+" transform="translate\(\d+ (\d+)\)"/g)].map(m=>Number(m[1]));
   assert.deepEqual(positions,[115,115,115,115,270,270,270,270,425,425,425]);
   assert.deepEqual([...svg.matchAll(/<title>([^<]+)<\/title>/g)].map(m=>m[1]),names);
