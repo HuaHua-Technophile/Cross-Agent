@@ -80,3 +80,11 @@ dialog::backdrop{background:#0005}.dialoghead{justify-content:space-between}.dia
 .sky canvas{width:100%;height:100%;display:block}
 :root[data-glass] .surface{background:transparent!important}
 @media(prefers-reduced-motion:reduce){.surface{transition:none}}
+
+#optics{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+.lens{position:fixed;left:var(--gap);right:var(--gap);border-radius:26px;pointer-events:none}
+.lens.top{top:var(--top);height:var(--head)}
+.lens.body{top:calc(var(--top) + var(--head) + 12px);bottom:calc(var(--gap) + env(safe-area-inset-bottom))}
+.surface{pointer-events:auto;overflow-x:hidden}
+@media(max-width:690px){.lens{border-radius:19px}.lens.body{top:calc(var(--top) + var(--head) + 8px)}}
+@media(max-width:420px){.demohead,.demobottom{padding-block:11px}.chat{padding-block:6px 16px}.terminal{padding-top:16px}.bubble{margin-top:14px}.intro p{line-height:1.75}.cta{margin-top:22px}}

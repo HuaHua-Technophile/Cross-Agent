@@ -40,7 +40,7 @@ async function glass(){
   try{
     const {default:liquidGL}=await import('./vendor/liquidGL.js');
     if(serial!==revision)return;
-    const result=liquidGL({snapshot:'.sky',target:'.surface',resolution:1,zIndex:1,frost:5,refraction:.007,
+    const result=liquidGL({snapshot:'.sky',target:'.lens',resolution:1,zIndex:1,frost:5,refraction:.007,
       tilt:false,draggable:false,shadow:false,interaction:'none',specular:true,bevelDepth:.08,bevelWidth:.14,
       tint:root.dataset.theme==='dark'?'rgba(0,0,0,0.32)':'rgba(255,255,255,0.32)',reveal:'none',helper:false,
       on:{init(){if(serial===revision)root.dataset.glass='active'}}});
