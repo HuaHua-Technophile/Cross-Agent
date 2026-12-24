@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+The project wordmark now leads the banner. All 16 ecosystem icons share one grid, with visible names and a dedicated Doubao portrait and label. Adapter support is unchanged.
+
 ## 0.1.1
 
 Redrew the README banner as a standalone SVG with vector lettering, a raccoon illustration and 13 brand glyphs. Both READMEs link to the icon license. No adapter or protocol behavior changed.
