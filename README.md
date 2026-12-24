@@ -2,11 +2,11 @@
 
 # Cross-Agent · 国产桌面 AI 多智能体协作
 
-[English](README.en.md) · [安装与卸载](#安装与卸载) · [接入 MCP](#接入-mcp) · [安全与隐私](SECURITY.md) · [变更记录](CHANGELOG.md)
+[English](README.en.md) · [下载最新版本](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [安装与卸载](#安装与卸载) · [接入 MCP](#接入-mcp) · [安全与隐私](SECURITY.md) · [变更记录](CHANGELOG.md)
 
 **从命令行或 MCP 客户端向腾讯 WorkBuddy、商汤小浣熊派单，在原来的桌面会话里继续交流。** 你可以让一个助手检查代码，再把筛选过的结论交给另一个助手复核。每个产品保留各自的工作目录、会话和模型。
 
-横幅展示 ChatGPT、Antigravity、Claude Desktop、Grok Build 和国内七款桌面 AI 应用。**v0.1.5 仅提供下表两款适配器**，其他图标不代表已接入或获得厂商背书。
+横幅展示 ChatGPT、Antigravity、Claude Desktop、Grok Build 和国内七款桌面 AI 应用。**v0.1.6 仅提供下表两款适配器**，其他图标不代表已接入或获得厂商背书。
 
 | Windows 桌面客户端 | 接入方式 | 首版边界 |
 | --- | --- | --- |

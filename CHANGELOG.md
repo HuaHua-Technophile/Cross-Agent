@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+First public Windows preview. Resolve the physical test directory before checking workspace identity on Windows runners. Desktop path validation remains unchanged.
+
 ## 0.1.5
 
 Use the Antigravity and Claude Desktop icons and names in the desktop product grid. CLI usage remains unchanged.

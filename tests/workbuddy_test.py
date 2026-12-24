@@ -66,7 +66,8 @@ class ProjectSelectionTests(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory(dir=wb.os.environ['TEMP'])
         self.addCleanup(tmp.cleanup)
-        self.folder=Path(tmp.name)/'项目 one'
+        # Windows CI may expose TEMP through a short alias. Use its physical path for the valid fixture.
+        self.folder=Path(tmp.name).resolve(strict=True)/'项目 one'
         self.folder.mkdir()
         self.db=sqlite3.connect(':memory:')
         self.addCleanup(self.db.close)

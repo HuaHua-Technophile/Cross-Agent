@@ -1,6 +1,6 @@
 {
   "name": "@cross-agent/raccoon",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "SenseTime Raccoon desktop ACP adapter for Windows",
   "license": "Apache-2.0",
   "main": "index.cjs",

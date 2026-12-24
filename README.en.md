@@ -2,11 +2,11 @@
 
 # Cross-Agent · Desktop AI orchestration for Windows
 
-[简体中文](README.md) · [Setup](docs/installation.md) · [MCP](docs/integration.md) · [Security](SECURITY.md)
+[简体中文](README.md) · [Latest release](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [Setup](docs/installation.md) · [MCP](docs/integration.md) · [Security](SECURITY.md)
 
 Use one CLI or stdio MCP server to send tasks to **Tencent WorkBuddy** and **SenseTime Raccoon**. Continue in the same native desktop conversation using its session and turn IDs. A host can coordinate independent sessions and pass selected results between them.
 
-The banner shows 11 desktop AI apps, including ChatGPT, Antigravity, Claude Desktop and Grok Build. This unofficial v0.1.5 preview ships **two adapters only**. No vendor endorsement is implied.
+The banner shows 11 desktop AI apps, including ChatGPT, Antigravity, Claude Desktop and Grok Build. This unofficial v0.1.6 preview ships **two adapters only**. No vendor endorsement is implied.
 
 | Adapter | Client compatibility | Delivery |
 |---|---|---|
