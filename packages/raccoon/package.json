@@ -1,0 +1,31 @@
+{
+  "name": "@cross-agent/raccoon",
+  "version": "0.1.0",
+  "description": "SenseTime Raccoon desktop ACP adapter for Windows",
+  "license": "Apache-2.0",
+  "main": "index.cjs",
+  "engines": {
+    "node": ">=24.13.0"
+  },
+  "bin": {
+    "cross-agent-raccoon": "index.cjs"
+  },
+  "keywords": [
+    "windows",
+    "ai-agents",
+    "mcp",
+    "desktop-automation",
+    "workbuddy",
+    "raccoon",
+    "multi-agent"
+  ],
+  "files": [
+    "LICENSE",
+    "README.md",
+    "index.cjs",
+    "raccoon-compat.cjs",
+    "raccoon-handoff.cjs",
+    "raccoon-store.cjs",
+    "raccoon.cjs"
+  ]
+}

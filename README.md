@@ -1,0 +1,103 @@
+![Cross-Agent 桌面 AI 协作网络](assets/banner.png)
+
+# Cross-Agent · 国产桌面 AI 多智能体协作
+
+[English](README.en.md) · [安装与卸载](#安装与卸载) · [接入 MCP](#接入-mcp) · [安全与隐私](SECURITY.md) · [变更记录](CHANGELOG.md)
+
+**从命令行或 MCP 客户端向腾讯 WorkBuddy、商汤小浣熊派单，在原来的桌面会话里继续交流。** 你可以让一个助手检查代码，再把筛选过的结论交给另一个助手复核。每个产品保留各自的工作目录、会话和模型。
+
+横幅中的图标展示 AI 生态。**v0.1.0 仅提供下表两款适配器**，其他图标不代表已接入或获得厂商背书。
+
+| Windows 桌面客户端 | 接入方式 | 首版边界 |
+| --- | --- | --- |
+| [腾讯 WorkBuddy](packages/workbuddy/README.md) 5.13.2 | 本机开发扩展与签名请求 | 支持普通工作区、原会话续聊。首次安装后重启一次，首次唤醒可能打开扩展页 |
+| [商汤小浣熊](packages/raccoon/README.md) 1.3.7 | 本机 Box Agent 1.0.10 与 ACP | 按已安装版本校验，写入原生历史。列表未更新时可切页刷新 |
+
+这是非官方 Windows 预览版。请使用自己的桌面客户端和账号。真实任务可能消耗额度，也可能调用客户端工具。首次使用请先备份客户端数据，并选择不含敏感资料的测试目录。
+
+## 安装与卸载
+
+需要 Windows、Node.js 24.13 或更新版本。WorkBuddy 另需 Python 3.11+、PowerShell 7 和已登录的客户端。先从官方渠道安装表中的客户端。源码和适配包均不含厂商软件。
+
+在解压后的仓库根目录运行以下命令。无需管理员权限，也无需安装 npm 依赖。安装或移除 WorkBuddy 扩展前请先从托盘退出客户端。
+
+```powershell
+node setup.cjs install all
+node setup.cjs status
+$ca = (node setup.cjs status | ConvertFrom-Json).cli
+```
+
+只用一种产品时，将 `all` 换成 `workbuddy` 或 `raccoon`。安装器会显示 CLI 的绝对路径，不修改 PATH。装好后打开所需的桌面客户端，确认已登录。
+
+```powershell
+node $ca doctor workbuddy
+node $ca doctor raccoon
+node $ca models raccoon
+```
+
+WorkBuddy 的 `extension` 应为 `installed`，小浣熊的 `compatible` 应为 `true`。发现同名扩展、外来文件或版本不匹配时，请先核对来源，不要强行覆盖。请保留本版源码包，以便从原目录卸载。
+
+```powershell
+node setup.cjs uninstall workbuddy
+node setup.cjs uninstall all
+```
+
+卸载会移除所选程序、该安装器登记的扩展和对应签名密钥，保留客户端、原生对话和项目文件。小浣熊的防重记录保留在本机，详见[安装说明](docs/installation.md)。
+
+## 先核对目录，再派单
+
+下面的工作目录取自当前终端，请先切换到隔离测试目录。`resolve` 不会发送模型消息。
+
+```powershell
+$OutputEncoding = [Text.UTF8Encoding]::new($false)
+$dir = (Get-Location).Path
+@{cwd=$dir} | ConvertTo-Json -Compress | node $ca resolve workbuddy
+```
+
+下面的两次 `send --live` 会执行真实任务。每轮先生成并保存唯一的请求 ID。第二轮只给增量，用来验证它记住了第一轮的数字。
+
+```powershell
+$job = @{
+  cwd=$dir
+  title='续聊测试'
+  task='只心算 12 加 7，回复数字，不调用工具。'
+  requestId=[guid]::NewGuid().ToString()
+  model='deepseek-v4.1-flash'
+}
+$first = $job | ConvertTo-Json -Compress | node $ca send workbuddy --live | ConvertFrom-Json
+if ($LASTEXITCODE -or !$first.runId) { throw '先查桌面历史，禁止自动重发' }
+$first.answer
+
+$job.Remove('title')
+$job.requestId = [guid]::NewGuid().ToString()
+$job.sessionId = $first.sessionId
+$job.after = $first.runId
+$job.task = '把上轮结果加 3，只回复数字，不调用工具。'
+$job | ConvertTo-Json -Compress | node $ca send workbuddy --live
+```
+
+第一轮应得 19，第二轮应得 22。使用小浣熊时，把产品名换为 `raccoon`，模型改用 `models raccoon` 列出的本机 ID。也可用 `project` 指定已登记的项目名，不能与 `cwd` 同时传入。桌面手动续聊后，先用 `last` 查询新轮次，不能继续沿用旧的 `after`。
+
+```powershell
+@{cwd=$dir;sessionId=$first.sessionId} | ConvertTo-Json -Compress | node $ca last workbuddy
+```
+
+## 接入 MCP
+
+将 `node` 和安装器返回的 CLI 路径配置给支持 stdio MCP 的客户端，例如 Codex。默认只开放兼容性自检。需要派单时才传 `--live --allow-dir`，并将目录限制在你已授权的项目。它会固定工作目录，无法限制桌面客户端自带工具的全部权限。
+
+```powershell
+node $ca mcp
+# 需要派单时，改用下一行启动服务
+node $ca mcp --live --allow-dir $dir
+```
+
+参见 [MCP 与 OpenAgents 集成说明](docs/integration.md)。首版不依赖 OpenAgents 服务。
+
+## 参与开发
+
+- [统一 CLI](packages/cli/README.md) 与两个适配包使用 pnpm workspace 管理。各包可单独打包。
+- `pnpm test` 运行离线测试，`pnpm run test:desktop` 还需兼容的小浣熊安装，使用测试账号目录和模拟进程。
+- [贡献指南](CONTRIBUTING.md) · [本地发布检查](docs/release.md) · [Apache-2.0](LICENSE)
+
+产品名及商标归各自权利人所有。横幅为 AI 生成的示意图。

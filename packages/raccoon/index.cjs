@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),os=require('node:os');
+const {spawnSync}=require('node:child_process');
+function invoke(args,input=''){
+  const r=spawnSync(process.execPath,[path.join(__dirname,'raccoon.cjs'),...args],{
+    input,encoding:'utf8',windowsHide:true,timeout:180000,maxBuffer:8*1024*1024});
+  if(r.status!==0)throw Error(r.error?.message||r.stderr.split('\n').find(s=>/^Error:/.test(s))||'Raccoon unavailable. Check client, workspace and model.');
+  return JSON.parse(r.stdout);
+}
+function run(action,q={},live=false){
+  if(action==='doctor')return JSON.parse(spawnSync(process.execPath,[path.join(__dirname,'raccoon.cjs'),'--compat'],{encoding:'utf8',windowsHide:true,timeout:30000}).stdout||'{"compatible":false}');
+  if(action==='models')return invoke(['--models']);
+  if(!['resolve','send','last'].includes(action))throw Error('Unknown action');
+  if((q.cwd!==undefined)===(q.project!==undefined))throw Error('Specify either cwd or project');
+  if(q.cwd!==undefined&&!path.isAbsolute(q.cwd))throw Error('Absolute cwd required');
+  const ref=q.cwd?['--cwd',q.cwd]:['--project',q.project];
+  const target=invoke(['--resolve',...ref,...(q.model?['--model',q.model]:[])]);
+  if(action==='resolve')return target;
+  if(action==='last'){
+    if(typeof q.sessionId!=='string'||!q.sessionId)throw Error('Missing sessionId');
+    const row=invoke(['--last',q.sessionId]);
+    if(path.relative(row.workspace,target.cwd))throw Error('Session does not belong to the requested directory');
+    return row;
+  }
+  if(!live||!q.task?.trim()||!q.model||!(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(q.requestId)))
+    throw Error('Require --live, UUID requestId, task and explicit model');
+  if(Boolean(q.sessionId)!==Boolean(q.after)||(!q.sessionId&&!q.title?.trim()))throw Error('New title or sessionId + after required');
+  const dir=path.join(os.homedir(),'AppData','Local','Cross-Agent','oss-raccoon','receipts');
+  fs.mkdirSync(dir,{recursive:true,mode:0o700});
+  const record=path.join(dir,q.requestId.toLowerCase()+'.json');
+  fs.writeFileSync(record,JSON.stringify({status:'reserved'}),{flag:'wx',mode:0o600});
+  const args=['--cwd',target.cwd,'--model',q.model,'--ask','-',...(q.sessionId?['--resume',q.sessionId,'--after',q.after]:['--title',q.title])];
+  const reply=invoke(args,q.task);
+  const receipt={sessionId:reply.sessionId,desktopId:reply.desktopId,runId:reply.runId};
+  fs.writeFileSync(record,JSON.stringify(receipt));
+  const saved=invoke(['--last',reply.sessionId]);
+  const digest=crypto.createHash('sha256').update(q.task.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\n+$/,'')).digest('hex');
+  if(!reply.listed||reply.modelCheck!=='verified'||saved.inputSha256!==digest||saved.model!==q.model||saved.modelCheck!=='verified'||
+     saved.answer!==reply.answer||saved.runId!==reply.runId||saved.desktopId!==reply.desktopId||path.relative(target.cwd,saved.workspace)||
+     (q.sessionId&&(reply.sessionId!==q.sessionId||reply.runId===q.after)))throw Error('Raccoon receipt mismatch. Inspect '+reply.sessionId);
+  return {...receipt,requestId:q.requestId,workspace:saved.workspace,model:saved.model,answer:saved.answer,closeAcknowledged:reply.closeAcknowledged};
+}
+module.exports={run};
+if(require.main===module){
+  const [action,flag]=process.argv.slice(2);
+  try{
+    if(!action||action==='--help')console.log('cross-agent-raccoon doctor|models|resolve|send --live|last   (JSON stdin)');
+    else console.log(JSON.stringify(run(action,['resolve','send','last'].includes(action)?JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,'')):{},flag==='--live')));
+  }catch(e){console.error(e.message);process.exitCode=1}
+}

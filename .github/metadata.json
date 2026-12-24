@@ -1,0 +1,14 @@
+{
+  "name": "Cross-Agent",
+  "description": "Windows desktop AI orchestration via CLI and MCP. Dispatch and resume native WorkBuddy and SenseTime Raccoon sessions. 国产多智能体协作，支持腾讯 WorkBuddy 与商汤小浣熊。",
+  "topics": ["cross-agent","multi-agent","ai-agents","agent-orchestration","desktop-ai","windows","workbuddy","raccoon","sensetime","mcp","mcp-server","agent-client-protocol","acp","codex","deepseek","cli","nodejs","python"],
+  "labels": [
+    {"name":"adapter: workbuddy","color":"0869BF","description":"Tencent WorkBuddy extension and session handling"},
+    {"name":"adapter: raccoon","color":"037B68","description":"SenseTime Raccoon and ACP"},
+    {"name":"area: installer","color":"6251B5","description":"Setup, upgrades and clean removal"},
+    {"name":"area: mcp","color":"075985","description":"MCP tools and host integration"},
+    {"name":"compatibility","color":"B45309","description":"Desktop release or schema changes"},
+    {"name":"privacy","color":"B42318","description":"Redaction and local data boundaries"},
+    {"name":"needs-repro","color":"E4E7EC","description":"Needs a minimal synthetic reproduction"}
+  ]
+}

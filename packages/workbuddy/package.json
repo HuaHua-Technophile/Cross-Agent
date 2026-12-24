@@ -1,0 +1,36 @@
+{
+  "name": "@cross-agent/workbuddy",
+  "version": "0.1.0",
+  "description": "Tencent WorkBuddy desktop conversations for Windows",
+  "license": "Apache-2.0",
+  "main": "index.cjs",
+  "engines": {
+    "node": ">=24.13.0"
+  },
+  "bin": {
+    "cross-agent-workbuddy": "index.cjs"
+  },
+  "keywords": [
+    "windows",
+    "ai-agents",
+    "mcp",
+    "desktop-automation",
+    "workbuddy",
+    "raccoon",
+    "multi-agent"
+  ],
+  "files": [
+    "LICENSE",
+    "README.md",
+    "index.cjs",
+    "provision.cjs",
+    "workbuddy-desktop.py",
+    "workbuddy-direct.py",
+    "workbuddy-extension-client.cjs",
+    "workbuddy-extension/distribution.request.json",
+    "workbuddy-extension/entry.js",
+    "workbuddy-extension/extension.json",
+    "workbuddy-extension/index.html",
+    "workbuddy-extension/service.cjs"
+  ]
+}
