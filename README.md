@@ -2,7 +2,7 @@
 
 # Cross-Agent · 国产桌面 AI 多智能体协作
 
-[English](README.en.md) · [下载最新版本](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [安装与卸载](#安装与卸载) · [接入 MCP](#接入-mcp) · [安全与隐私](SECURITY.md) · [变更记录](CHANGELOG.md)
+[🌐 项目官网](https://crossagent.hua31.com/) · [GitHub Pages](https://huahua-technophile.github.io/Cross-Agent/) · [English](README.en.md) · [⬇️ 下载最新版本](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [安装与卸载](#-安装与卸载) · [接入 MCP](#-接入-mcp) · [安全与隐私](SECURITY.md) · [变更记录](CHANGELOG.md)
 
 **从命令行或 MCP 客户端向腾讯 WorkBuddy、商汤小浣熊派单，在原来的桌面会话里继续交流。** 你可以让一个助手检查代码，再把筛选过的结论交给另一个助手复核。每个产品保留各自的工作目录、会话和模型。
 
@@ -15,7 +15,7 @@
 
 这是非官方 Windows 预览版。请使用自己的桌面客户端和账号。真实任务可能消耗额度，也可能调用客户端工具。首次使用请先备份客户端数据，并选择不含敏感资料的测试目录。
 
-## 安装与卸载
+## 📦 安装与卸载
 
 需要 Windows、Node.js 24.13 或更新版本。WorkBuddy 另需 Python 3.11+、PowerShell 7 和已登录的客户端。先从官方渠道安装表中的客户端。源码和适配包均不含厂商软件。
 
@@ -44,7 +44,7 @@ node setup.cjs uninstall all
 
 卸载会移除所选程序、该安装器登记的扩展和对应签名密钥，保留客户端、原生对话和项目文件。小浣熊的防重记录保留在本机，详见[安装说明](docs/installation.md)。
 
-## 先核对目录，再派单
+## 🚀 先核对目录，再派单
 
 下面的工作目录取自当前终端，请先切换到隔离测试目录。`resolve` 不会发送模型消息。
 
@@ -82,7 +82,7 @@ $job | ConvertTo-Json -Compress | node $ca send workbuddy --live
 @{cwd=$dir;sessionId=$first.sessionId} | ConvertTo-Json -Compress | node $ca last workbuddy
 ```
 
-## 接入 MCP
+## 🔌 接入 MCP
 
 将 `node` 和安装器返回的 CLI 路径配置给支持 stdio MCP 的客户端，例如 Codex。默认只开放兼容性自检。需要派单时才传 `--live --allow-dir`，并将目录限制在你已授权的项目。它会固定工作目录，无法限制桌面客户端自带工具的全部权限。
 
@@ -94,7 +94,7 @@ node $ca mcp --live --allow-dir $dir
 
 参见 [MCP 与 OpenAgents 集成说明](docs/integration.md)。首版不依赖 OpenAgents 服务。
 
-## 参与开发
+## 🛠️ 参与开发
 
 - [统一 CLI](packages/cli/README.md) 与两个适配包使用 pnpm workspace 管理。各包可单独打包。
 - `pnpm test` 运行离线测试，`pnpm run test:desktop` 还需兼容的小浣熊安装，使用测试账号目录和模拟进程。
