@@ -32,6 +32,7 @@ $ca = (node setup.cjs status | ConvertFrom-Json).cli
 ```powershell
 node $ca doctor workbuddy
 node $ca doctor raccoon
+node $ca models workbuddy
 node $ca models raccoon
 ```
 
@@ -44,6 +45,14 @@ node setup.cjs uninstall all
 
 卸载会移除所选程序、该安装器登记的扩展和对应签名密钥，保留客户端、原生对话和项目文件。小浣熊的防重记录保留在本机，详见[安装说明](docs/installation.md)。
 
+## 🎛️ 选择模型和参数
+
+先用 `models` 查看目标客户端的模型 ID、思考档位 `thinkingLevels` 和上下文窗口 `contextWindows`。按同一行的值填写 `model`、`thinking`、`contextWindow`。窗口按 token 计，和单次最大输出分开显示。小浣熊列出的是本机已有的托管配置，不能保证远端仍有额度。
+
+新任务可省略模型。此时先查你明确保存的产品偏好，再查客户端的唯一默认模型。没有可确认的默认值或选项已失效时，会在发送前停止。续聊沿用原会话设置。需要换模型时请新建会话。
+
+只有明确要保存时才传 `remember=true`。成功回读后按产品保存，不更改客户端的全局设置。用 `node $ca forget workbuddy` 或 `node $ca forget raccoon` 清除偏好。
+
 ## 🚀 先核对目录，再派单
 
 下面的工作目录取自当前终端，请先切换到隔离测试目录。`resolve` 不会发送模型消息。
@@ -51,10 +60,10 @@ node setup.cjs uninstall all
 ```powershell
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 $dir = (Get-Location).Path
-@{cwd=$dir} | ConvertTo-Json -Compress | node $ca resolve workbuddy
+@{cwd=$dir;model='deepseek-v4.1-flash'} | ConvertTo-Json -Compress | node $ca resolve workbuddy
 ```
 
-下面的两次 `send --live` 会执行真实任务。每轮先生成并保存唯一的请求 ID。第二轮只给增量，用来验证它记住了第一轮的数字。
+下面以腾讯 Flash 为例，先确认本机列表含有该 ID。两次 `send --live` 会执行真实任务。每轮先生成并保存唯一的请求 ID。第二轮只给增量，用来验证它记住了第一轮的数字。
 
 ```powershell
 $job = @{
@@ -84,7 +93,7 @@ $job | ConvertTo-Json -Compress | node $ca send workbuddy --live
 
 ## 🔌 接入 MCP
 
-将 `node` 和安装器返回的 CLI 路径配置给支持 stdio MCP 的客户端，例如 Codex。默认只开放兼容性自检。需要派单时才传 `--live --allow-dir`，并将目录限制在你已授权的项目。它会固定工作目录，无法限制桌面客户端自带工具的全部权限。
+将 `node` 和安装器返回的 CLI 路径配置给支持 stdio MCP 的客户端，例如 Codex。默认开放兼容性自检和模型查询。需要派单时才传 `--live --allow-dir`，并将目录限制在你已授权的项目。它会固定工作目录，无法限制桌面客户端自带工具的全部权限。
 
 ```powershell
 node $ca mcp

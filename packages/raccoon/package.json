@@ -26,6 +26,7 @@
     "raccoon-compat.cjs",
     "raccoon-handoff.cjs",
     "raccoon-store.cjs",
-    "raccoon.cjs"
+    "raccoon.cjs",
+    "selection.cjs"
   ]
 }

@@ -6,7 +6,7 @@ const {randomUUID} = require('node:crypto');
 const {DatabaseSync,backup} = require('node:sqlite');
 const {isBuiltin} = require('node:module');
 
-const preferredModel = 'sn-deepseek-v4-1-flash-1214';
+
 const root = path.join(process.env.ProgramFiles,'@raccoonoffice-desktop','resources');
 const home = path.join(homedir(),'.office-raccoon');
 const agentHome = path.join(home,'agent');
@@ -55,22 +55,51 @@ function connect(file=database,readOnly=true) {
   const db = new DatabaseSync(file,{readOnly,allowExtension:false,enableForeignKeyConstraints:true,timeout:3500});
   return {db,repo:new Repository(file,db)};
 }
-function models() {
-  const data = JSON.parse(fs.readFileSync(path.join(agentHome,'config','model-profiles.json'),'utf8'));
-  const entries = Object.values(data.profiles).filter(p=>p.profileId.startsWith('hosted:')).sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
-  const out = new Map();
-  for(const p of entries) {
-    out.set(p.defaultModel,{source:'profile',version:2,profileId:p.profileId,profileRevision:p.profileRevision,
-      routingMode:'manual',model:p.defaultModel,contextWindow:p.contextWindow,maxTokens:p.maxTokens});
-  }
-  return out;
+function hosted(){
+  const raw=JSON.parse(fs.readFileSync(path.join(agentHome,'config','model-profiles.json'),'utf8'));
+  return Object.values(raw.profiles).filter(p=>p.profileId?.startsWith('hosted:')&&typeof p.defaultModel==='string')
+    .sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
 }
-function binding(model) {
-  model ??= preferredModel;
-  const b = models().get(model);
-  if (!b) throw Error('No local hosted profile for '+model);
-  return {...b,bindingId:randomUUID()};
+function desktopDefault(){
+  const file=path.join(home,'user-data','default-session-model-binding.json');
+  if(!fs.existsSync(file))return {};
+  const b=JSON.parse(fs.readFileSync(file,'utf8')).modelBinding;
+  return {model:b?.model,contextWindow:b?.contextWindow};
 }
+function catalog(){
+  const profiles=hosted(),def=desktopDefault();
+  const items=[...new Set(profiles.map(p=>p.defaultModel))].map(id=>{
+    const variants=profiles.filter(p=>p.defaultModel===id);
+    const latest=variants.at(-1);
+    const cap=profiles.at(-1)?.raccoonThinkingModels?.[id]??latest.raccoonThinkingModels?.[id];
+    const levels=cap?.managed&&cap.supported?(cap.display_levels||[]).filter(x=>/^level_[1-5]$/.test(x.value)):[];
+    const thinkingLevels=levels.map(x=>x.value);
+    if(cap?.can_disable&&levels.length)thinkingLevels.unshift('off');
+    const contextWindows=[...new Set(variants.map(p=>p.contextWindow).filter(x=>Number.isSafeInteger(x)&&x>0))];
+    const defaultContext=def.model===id&&contextWindows.includes(def.contextWindow)?def.contextWindow:latest.contextWindow;
+    const windows=contextWindows.map(contextWindow=>({contextWindow,maxOutputTokens:variants.findLast(p=>p.contextWindow===contextWindow).maxTokens}));
+    return {id,available:true,thinkingLevels,thinkingLabels:Object.fromEntries(levels.map(x=>[x.value,x.label])),
+      defaultThinking:cap?.default_level??null,contextWindows,defaultContext,windows,maxOutputTokens:windows.find(w=>w.contextWindow===defaultContext)?.maxOutputTokens};
+  });
+  const current=items.find(x=>x.id===def.model);
+  return {source:'local-profiles',default:current?.id??(items.length===1?items[0].id:null),items,localProfiles:items.map(x=>x.id)};
+}
+function models(){
+  return new Map(catalog().items.map(m=>[m.id,binding(m.id)]));
+}
+function binding(model,contextWindow,thinking){
+  const data=catalog();
+  model??=data.default;
+  const item=data.items.find(x=>x.id===model);
+  if(!item)throw Error('Select an available hosted model using --models');
+  if(thinking!=null&&!item.thinkingLevels.includes(thinking))throw Error('Unsupported thinking level');
+  contextWindow??=item.defaultContext;
+  const p=hosted().findLast(x=>x.defaultModel===model&&x.contextWindow===contextWindow);
+  if(!p)throw Error('Unsupported context window');
+  return {source:'profile',version:2,profileId:p.profileId,profileRevision:p.profileRevision,
+    routingMode:'manual',model,contextWindow:p.contextWindow,maxTokens:p.maxTokens,bindingId:randomUUID()};
+}
+
 async function snapshot(file) {
   if (fs.existsSync(file)) throw Error('Backup already exists');
   const {db}=connect();
@@ -114,7 +143,7 @@ function resolveTarget({project,cwd},entries=projects()){
   return {cwd:dir,project:match?.name||path.basename(dir),origin:match?.origin||'directory',
     workspace:match?.workspace?.explicitlySelected===true ? match.workspace : undefined};
 }
-module.exports={Repository,taskDefaults,wire,continuation,connect,models,binding,snapshot,exe,agentHome,database,projects,resolveTarget,preferredModel,desktopVersion};
+module.exports={catalog,Repository,taskDefaults,wire,continuation,connect,models,binding,snapshot,exe,agentHome,database,projects,resolveTarget,desktopVersion};
 
 
 function getRecord(info, title) {
@@ -136,7 +165,7 @@ function responseBody(turn, status, now) {
   const stages=[];
   if(turn.output)stages.push({type:'generate',content:turn.output});
   return {status,timestamp:now,startedAt:turn.start,durationMs:now-turn.start,
-    stages,crossAgent:{owner:process.pid,tools:turn.tools||[],updated:now}};
+    stages,crossAgent:{thinking:turn.thinking,owner:process.pid,tools:turn.tools||[],updated:now}};
 }
 function current(repo,id){
   const message=repo.getMessagePage(id,1,0).messages.at(-1);

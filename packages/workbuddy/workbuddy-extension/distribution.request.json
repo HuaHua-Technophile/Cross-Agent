@@ -1,1 +1,14 @@
-{"grantedPermissions":["extensions.invoke","conversations.get","conversations.create","conversations.sendPrompt"],"hostCompatibility":{"minVersion":"5.13.2"}}
+{
+  "grantedPermissions": [
+    "extensions.invoke",
+    "conversations.get",
+    "conversations.create",
+    "conversations.sendPrompt",
+    "models.list",
+    "conversations.configSetThoughtLevel",
+    "conversations.configSetContextWindow"
+  ],
+  "hostCompatibility": {
+    "minVersion": "5.13.2"
+  }
+}

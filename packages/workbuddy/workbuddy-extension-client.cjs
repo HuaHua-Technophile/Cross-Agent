@@ -29,7 +29,7 @@ async function submit(packet){
         if(r.nonce!==nonce||r.id!==packet.sid||r.op!==packet.op)throw Error('Wrong acknowledgment');
         return {...r,activated};
       }
-      if(!activated&&packet.op==='ping'&&Date.now()>until-21200&&fs.existsSync(file)){
+      if(!activated&&['ping','models'].includes(packet.op)&&Date.now()>until-21200&&fs.existsSync(file)){
         activated=true;
         const child=spawn(exe,['workbuddy://cross-agent-local/'],{cwd:path.dirname(exe),windowsHide:true,stdio:'ignore'});
         child.unref();
@@ -43,5 +43,5 @@ async function submit(packet){
 }
 if(require.main===module){
   if(process.argv[2]==='check')console.log(JSON.stringify({installed:installed()}));
-  else submit(JSON.parse(fs.readFileSync(0,'utf8'))).then(r=>console.log(JSON.stringify(r))).catch(e=>{console.error(e.message);process.exitCode=1});
+  else submit(process.argv[2]==='models'?{op:'models',sid:crypto.randomUUID(),requestId:crypto.randomUUID().replaceAll('-',''),cwd:__dirname,spaceId:null}:JSON.parse(fs.readFileSync(0,'utf8'))).then(r=>console.log(JSON.stringify(r))).catch(e=>{console.error(e.message);process.exitCode=1});
 }

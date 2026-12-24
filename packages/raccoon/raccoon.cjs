@@ -6,7 +6,7 @@ const {parseArgs} = require('node:util');
 const path = require('node:path');
 const fs = require('node:fs');
 const {values:args}=parseArgs({options:{
-  acp:{type:'boolean'}, models:{type:'boolean'}, model:{type:'string'}, title:{type:'string'}, inspect:{type:'string'},
+  thinking:{type:'string'},'context-window':{type:'string'},acp:{type:'boolean'}, models:{type:'boolean'}, model:{type:'string'}, title:{type:'string'}, inspect:{type:'string'},
   cwd:{type:'string'}, ask:{type:'string'}, resume:{type:'string'},
   doctor:{type:'boolean'}, timeout:{type:'string'}, last:{type:'string'},
   projects:{type:'boolean'},project:{type:'string'},resolve:{type:'boolean'},after:{type:'string'},
@@ -34,9 +34,12 @@ if(args.projects){
   console.log(JSON.stringify(store.projects().map(({name,path,origin,workspace})=>({name,path,origin,workspaceId:workspace?.id})),null,2));
   process.exit(0);
 }
+const contextWindow=args['context-window']===undefined?undefined:Number(args['context-window']);
+if(contextWindow!==undefined&&(!Number.isSafeInteger(contextWindow)||contextWindow<=0))throw Error('Invalid context window');
 if(args.resolve){
   const {cwd,project,origin}=store.resolveTarget(args);
-  console.log(JSON.stringify({cwd,project,origin,model:store.binding(args.model).model}));
+  const b=store.binding(args.model,contextWindow,args.thinking);
+  console.log(JSON.stringify({cwd,project,origin,model:b.model,contextWindow:b.contextWindow,thinking:args.thinking??null,maxOutputTokens:b.maxTokens}));
   process.exit(0);
 }
 if (args.resume!==undefined && (!args.resume || args.ask===undefined || args.title!==undefined))
@@ -58,11 +61,7 @@ if(args.doctor){
   } finally {db.close();}
   process.exit();
 }
-if (args.models) {
-  const localProfiles=[...store.models().keys()];
-  console.log(JSON.stringify({default:localProfiles.includes(store.preferredModel)?store.preferredModel:null,localProfiles}));
-  process.exit(0);
-}
+if(args.models){console.log(JSON.stringify(store.catalog()));process.exit(0)}
 function lookup(sid,connection){
   const {db,repo}=connection||store.connect();
   try {
@@ -144,7 +143,7 @@ if(args.inspect!==undefined || args.last!==undefined){
       }
     }
     console.log(JSON.stringify({desktopId:s.id,title:s.title,sessionId:sid,model:s.clientBinding.modelBinding.model,
-      workspace:s.workspace_dir,messages:page.paging.total,positionInFirst100:position<0?null:position+1,
+      workspace:s.workspace_dir,contextWindow:s.clientBinding.modelBinding.contextWindow,thinking:live?.crossAgent?.thinking??null,messages:page.paging.total,positionInFirst100:position<0?null:position+1,
       status:live?.status,tools:live?.crossAgent?.tools,updated:live?.crossAgent?.updated,
       partial:live?.status==='running'?live.stages.filter(x=>x.type==='generate').map(x=>x.content).join(''):undefined,
       ...store.evidence(sid,run,s.clientBinding.modelBinding.model),answer,inputSha256},null,2));
@@ -154,7 +153,7 @@ if(args.inspect!==undefined || args.last!==undefined){
 if (!args.acp && !args.ask?.trim()) throw Error('Use --models, --inspect ACP_ID, --ask TEXT [--model ID] [--cwd DIR] [--title TITLE] [--resume ACP_ID], or --acp');
 const cwd=store.resolveTarget({project:args.project,cwd:args.cwd??(args.project===undefined?
   (args.resume?lookup(args.resume).workspace_dir:process.cwd()):undefined)}).cwd;
-if(args.model) store.binding(args.model);
+if(!args.resume&&!args.acp)store.binding(args.model,contextWindow,args.thinking);
 const native=spawn(store.exe,[],{cwd,windowsHide:true,stdio:['pipe','pipe','pipe'],
   env:{...process.env,BOX_AGENT_HOME:store.agentHome}});
 const pending=new Map(),sessions=new Map();
@@ -231,7 +230,11 @@ function resumeInfo(sid,dir){
   store.checkWorkspace(s);
   if(args.after!==undefined && args.after!==s.clientLastPromptRunId)
     throw Error('Unexpected desktop turn. Inspect the session again before resuming.');
-  return {id:s.id,sid,cwd:dir,binding:s.clientBinding.modelBinding,persisted:true,started:s.created_at,revision:s.clientBinding.historyRevisionId,
+  const conn=store.connect();let thinking;
+  try{thinking=store.current(conn.repo,s.id).content?.crossAgent?.thinking}finally{conn.db.close()}
+  if(contextWindow!=null&&s.clientBinding.modelBinding.contextWindow!==contextWindow)throw Error('Use original session context window');
+  if(args.thinking!=null&&args.thinking!==thinking)throw Error('Use original session thinking level');
+  return {id:s.id,sid,cwd:dir,thinking,binding:s.clientBinding.modelBinding,persisted:true,started:s.created_at,revision:s.clientBinding.historyRevisionId,
     lastRun:s.clientLastPromptRunId,sessionMode:s.clientTaskType==='code'?'code_agent':s.clientBinding.sessionMode,
     projectRoot:s.clientBinding.workspaceInputKind==='project_workspace'?dir:null};
 }
@@ -262,7 +265,7 @@ function incoming(obj){
         throw Error('Session already loaded. Close it before reloading.');
       const target=store.resolveTarget({cwd:p.cwd});
       const dir=target.cwd;
-      info=method==='session/new'?{id:randomUUID(),...target,binding:store.binding(args.model),started:Date.now()}:resumeInfo(p.sessionId,dir);
+      info=method==='session/new'?{id:randomUUID(),...target,binding:store.binding(args.model,contextWindow,args.thinking),thinking:args.thinking,started:Date.now()}:resumeInfo(p.sessionId,dir);
       const isProject=info.persisted?!!info.projectRoot:!!target.workspace;
       const mode=info.persisted?(info.sessionMode||'general'):(target.workspace?.taskType==='code'?'code_agent':'general');
       obj.params=store.wire.acpRequestParams(method,{...p,cwd:dir,_meta:{
@@ -279,10 +282,10 @@ function incoming(obj){
       const input=p.prompt.map(x=>x.text).join('\n');
       const title=Array.from((args.title||input).replace(/[\x00-\x1f\x7f]+/g,' ').trim()).slice(0,64).join('');
       if(!title || !input.trim())throw Error('Empty title or prompt');
-      turn={input,title,run:randomUUID(),userId:randomUUID(),start:Date.now(),output:'',tools:[],savedAt:0};
+      turn={input,title,thinking:info.thinking,run:randomUUID(),userId:randomUUID(),start:Date.now(),output:'',tools:[],savedAt:0};
       const {seed}=store.beginTurn(info,turn);
       try{
-        obj.params=store.wire.acpRequestParams(method,{...p,_meta:{turnId:turn.run,llm_binding:info.binding,
+        obj.params=store.wire.acpRequestParams(method,{...p,_meta:{turnId:turn.run,llm_binding:info.binding,...(info.thinking?{raccoon_thinking_level:info.thinking}:{}),
           ...(seed?{session_continuation:seed}:{})}});
       }catch(e){
         store.checkpoint(info,turn,'error');
@@ -362,7 +365,7 @@ function receive(obj){
       const saved=store.checkpoint(info,turn,'complete');
       info.persisted=true;
       const evidence=store.evidence(info.sid,turn.run,info.binding.model);
-      result={desktopId:saved.id,sessionId:info.sid,workspace:info.cwd,model:info.binding.model,listed:saved.visible,messages:saved.messages,tools:turn.tools,answer:turn.output,...evidence};
+      result={desktopId:saved.id,sessionId:info.sid,workspace:info.cwd,thinking:info.thinking??null,contextWindow:info.binding.contextWindow,model:info.binding.model,listed:saved.visible,messages:saved.messages,tools:turn.tools,answer:turn.output,...evidence};
       obj.result._meta={...obj.result._meta,desktopId:saved.id,model:info.binding.model,...evidence};
 
       if(evidence.modelCheck==='mismatch'){

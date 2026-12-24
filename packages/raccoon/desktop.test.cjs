@@ -23,7 +23,7 @@ fs.mkdirSync(path.join(fixture.agentHome,'config'),{recursive:true});
 function sample(){
   const runIds=[randomUUID(),randomUUID()];
   return {desktopId:randomUUID(),sessionId:randomUUID(),runIds,lastRunId:runIds[1],messages:4,
-    model:fixture.preferredModel,answers:['first','second']};
+    model:'sn-deepseek-v4-1-flash-1214',answers:['first','second']};
 }
 const expected={...sample(),projectCheck:sample()};
 const samples=[expected,expected.projectCheck];

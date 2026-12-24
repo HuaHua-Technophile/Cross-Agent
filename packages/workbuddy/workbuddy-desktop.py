@@ -13,7 +13,6 @@ HOME=Path.home()/'.workbuddy'
 DB=HOME/'workbuddy.db'
 DESKTOP=Path(os.environ['LOCALAPPDATA'])/'Programs/WorkBuddy/versions/5.13.2'
 HASH='986cd12e2ff36d8752b304ebf5ae260a05eec1d8cb60ba7685e5ad665d5e9cad'
-MODEL='deepseek-v4.1-flash'
 ROOT=Path(__file__).resolve().parent
 
 
@@ -149,7 +148,7 @@ def handoff(sid,after=None,answer=False,project=None):
             user=owner(c)
             target_info=resolve_target(c,user,project)
             wid=target_info['spaceId']
-            row=c.execute("""select id,space_id,updated_at,cwd,model,status,is_background_automation,
+            row=c.execute("""select id,space_id,updated_at,cwd,model,status,thought_level,context_window,is_background_automation,
                 released_from_automation_id from sessions where id=? and user_id=? and transport='local'
                 and (deleted_at is null or deleted_at=-1)""",(sid,user)).fetchone()
             if not row or row['space_id']!=wid or Path(row['cwd'])!=Path(target_info['cwd']) or not row['model']:
@@ -160,7 +159,7 @@ def handoff(sid,after=None,answer=False,project=None):
         c.execute('begin')
         row=session()
         c.commit()
-        info=dict(desktopId=sid,spaceId=row['space_id'],model=row['model'],workspace=str(Path(row['cwd']).resolve(strict=True)),
+        info=dict(desktopId=sid,spaceId=row['space_id'],model=row['model'],thinking=row['thought_level'],contextWindow=row['context_window'],workspace=str(Path(row['cwd']).resolve(strict=True)),
                   origin='released' if row['released_from_automation_id'] else 'workspace',canSend=False)
         if row['status']!='completed':return dict(info,status='not_complete')
         log=transcript(sid)
@@ -195,7 +194,7 @@ def main():
     c=connect()
     try:
         owner(c)
-        return dict(version=DESKTOP.name,storage=c.execute('pragma quick_check').fetchone()[0],model=MODEL)
+        return dict(version=DESKTOP.name,storage=c.execute('pragma quick_check').fetchone()[0])
     finally:c.close()
 if __name__=='__main__':
     sys.stdout.reconfigure(encoding='utf8')

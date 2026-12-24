@@ -16,7 +16,7 @@ wb=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wb)
 
 
-def identity(sid,new=False,project=None):
+def identity(sid,new=False,project=None,model=None):
     c=wb.connect()
     try:
         c.execute('begin')
@@ -28,7 +28,7 @@ def identity(sid,new=False,project=None):
             if r or wb.transcript(sid):raise RuntimeError('Session ID already used')
             return wid
         if (not r or r['user_id']!=user or r['space_id']!=wid or Path(r['cwd'])!=Path(t['cwd']) or
-            r['transport']!='local' or r['permission_mode']!='default' or r['model']!=wb.MODEL or
+            r['transport']!='local' or r['permission_mode']!='default' or (model is not None and r['model']!=model) or
             r['deleted_at'] not in (-1,None) or r['is_playground']!=0 or r['is_background_automation'] or
             r['released_from_automation_id'] or ((json.loads(r['session_settings'] or '{}') or {}).get('conversationTags') or {}).get('automationId') or
             c.execute('select 1 from automation_runs where thread_id=?',(sid,)).fetchone()):
@@ -49,7 +49,7 @@ def checkpoint(sid,after,project=None):
 def receipt(sid,after,task,project=None):
     turn=wb.handoff(sid,after,True,project)
     if turn['status']!='complete':return None
-    if turn['origin']!='workspace' or turn['model']!=wb.MODEL or (not after and turn['turns']!=1):
+    if turn['origin']!='workspace' or (not after and turn['turns']!=1):
         raise RuntimeError('Wrong origin or turn')
     log=wb.transcript(sid)
     stamp=wb.fingerprint(log)
@@ -80,8 +80,10 @@ if(!$row.CommandLine -or $row.CommandLine -match 'remote-debugging|--inspect'){t
 
 
 def preflight(args,task):
-    if not (args.live=='workbuddy' and args.allow_flash):
-        raise ValueError('Confirm the selected WorkBuddy route and Flash authorization')
+    model=getattr(args,'model',None)
+    if not model or not args.allow_model or args.live!='workbuddy':
+        raise ValueError('Confirm the selected WorkBuddy model')
+    args.model=model
     if not task.strip() or len(task)>12000 or '\0' in task or '<user_query>' in task or '</user_query>' in task:
         raise ValueError('Invalid task')
     sid=str(args.desktop_id)
@@ -96,7 +98,7 @@ def preflight(args,task):
         raise RuntimeError('Requested workspace mapping changed')
     args.cwd=target['cwd']
     args.space=target['spaceId'] or '-'
-    space=identity(sid,new=not after,project=project)
+    space=identity(sid,new=not after,project=project,model=args.model)
     if space!=target['spaceId']:raise RuntimeError('Workspace changed')
     if after:checkpoint(sid,after,project)
     return sid,after,space
@@ -107,7 +109,7 @@ def dispatch(args,task):
     request=args.request_id.hex
     original=ordinary_process()
     def call(op):
-        packet=dict(sid=sid,spaceId=space,model=wb.MODEL,cwd=args.cwd,
+        packet=dict(sid=sid,spaceId=space,model=args.model,thinking=getattr(args,"thinking",None),contextWindow=getattr(args,"context_window",None),cwd=args.cwd,
                     op=op,requestId=request,title=args.title,task=task if op=='send' else None)
         helper='workbuddy-extension-client.cjs'
         result=subprocess.run(['node',str(wb.ROOT/helper)],cwd=wb.ROOT,
@@ -129,15 +131,24 @@ def dispatch(args,task):
     with (folder/(sid+'-'+(after or 'new')+'.turn')).open('x',encoding='ascii') as out:
         out.write(request)
     call('get' if after else 'create')
-    if identity(sid,project=args.cwd)!=space:raise RuntimeError('Workspace changed')
+    if identity(sid,project=args.cwd,model=args.model)!=space:raise RuntimeError('Workspace changed')
     if ordinary_process()!=original:raise RuntimeError('Desktop changed before send')
     checkpoint(sid,after,args.cwd)
+    with wb.connect() as db:
+        config=db.execute('select model,thought_level,context_window from sessions where id=?',(sid,)).fetchone()
+        if (not config or config['model']!=args.model or
+            (args.thinking is not None and config['thought_level']!=args.thinking) or
+            (args.context_window is not None and config['context_window']!=args.context_window)):
+            raise RuntimeError('Desktop model settings not confirmed before send')
     call('send')
     deadline=time.monotonic()+120
     while time.monotonic()<deadline:
         time.sleep(1)
         value=receipt(sid,after,task,args.cwd)
         if value:
+            if (value['model']!=args.model or (args.thinking is not None and value['thinking']!=args.thinking)
+                or (args.context_window is not None and value['contextWindow']!=args.context_window)):
+                raise RuntimeError('Desktop settings changed during dispatch')
             if ordinary_process()!=original:raise RuntimeError('Desktop changed during turn')
             value.update(clientPid=original['pid'],clientStarted=original['started'],windowId=hello['instance'],
                          reused=not hello['activated'],extensionPid=hello['pid'],clientMode='extension',restarted=False)
@@ -151,8 +162,11 @@ if __name__=='__main__':
     for k in ['desktop-id','request-id']:parser.add_argument('--'+k,type=uuid.UUID,required=True)
     parser.add_argument('--live',choices=['workbuddy'],required=True)
     parser.add_argument('--project',required=True)
-    parser.add_argument('--allow-flash',action='store_true',required=True)
     parser.add_argument('--after')
+    parser.add_argument('--model')
+    parser.add_argument('--thinking')
+    parser.add_argument('--context-window',type=int)
+    parser.add_argument('--allow-model',action='store_true')
     parser.add_argument('--title')
     args=parser.parse_args()
     sys.stdout.reconfigure(encoding='utf8')

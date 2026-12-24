@@ -1,1 +1,22 @@
-{"id":"cross-agent-local","version":"1.0.0","name":"Cross-Agent","description":"本地派单与续聊","service":{"entry":"./service.cjs","process":"fork"},"deepLinks":[{"host":"cross-agent-local"}],"ui":{"entry":{"url":"./index.html","title":"Cross-Agent","placement":"more"}}}
+{
+  "id": "cross-agent-local",
+  "version": "1.1.0",
+  "name": "Cross-Agent",
+  "description": "本地派单与续聊",
+  "service": {
+    "entry": "./service.cjs",
+    "process": "fork"
+  },
+  "deepLinks": [
+    {
+      "host": "cross-agent-local"
+    }
+  ],
+  "ui": {
+    "entry": {
+      "url": "./index.html",
+      "title": "Cross-Agent",
+      "placement": "more"
+    }
+  }
+}

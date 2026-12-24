@@ -28,14 +28,14 @@ class HandoffTests(unittest.TestCase):
             dict(base,role='user',providerData=dict(conversationRequestId=rid),
                  content=[dict(type='input_text',text='<user_query>test</user_query>')]),
             dict(type='reasoning',content='private'),
-            dict(base,role='assistant',status='completed',providerData=dict(conversationRequestId=rid,model=wb.MODEL),
+            dict(base,role='assistant',status='completed',providerData=dict(conversationRequestId=rid,model='sample-model'),
                  content=[dict(type='output_text',text='reply '+rid[0])]),
             dict(type='acp-terminal-state',cwd=str(wb.ROOT),requestId=rid,rootRequestId=rid,stopReason='end_turn',
                  providerData=dict(acpTerminalState=True,finishReason='stop'))])
 
     def read(self,after=None,answer=False):
         self.log.write_text(''.join(json.dumps(e)+'\n' for e in self.events),encoding='utf8')
-        return wb.desktop_turn(self.log,self.sid,wb.MODEL,after,answer)
+        return wb.desktop_turn(self.log,self.sid,'sample-model',after,answer)
 
     def test_next_only(self):
         prior=self.read()
@@ -53,7 +53,7 @@ class HandoffTests(unittest.TestCase):
         self.events.pop()
         self.assertEqual(self.read()['status'],'settling')
         self.log.write_text('{',encoding='utf8')
-        self.assertEqual(wb.desktop_turn(self.log,self.sid,wb.MODEL)['status'],'settling')
+        self.assertEqual(wb.desktop_turn(self.log,self.sid,'sample-model')['status'],'settling')
 
     def test_wrong_session_directory_model_or_turn(self):
         for event,key in [(self.events[0],'sessionId'),(self.events[-1],'cwd'),

@@ -72,7 +72,7 @@ test('Isolated installation can hand a signed task to the simulated extension an
     let delivered=0;
     const info={id:req.sid,kind:'task',conversationOrigin:'local',transport:'local',state:'idle',space:{cwd:req.cwd,spaceId:req.spaceId}};
     (async()=>{
-      const service=await require(path.join(ext,'service.cjs')).activate({conversations:{
+      const service=await require(path.join(ext,'service.cjs')).activate({models:{list:async()=>({items:[{id:req.model}]})},conversations:{
         get:async()=>({info}),sendPrompt:async(sid,blocks)=>{assert.equal(sid,req.sid);assert.equal(blocks[0].text,req.task);delivered++}
       }});
       const proc=spawn(process.execPath,[path.join(base,'workbuddy-extension-client.cjs')],{windowsHide:true});
