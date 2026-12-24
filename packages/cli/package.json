@@ -1,6 +1,6 @@
 {
   "name": "@cross-agent/cli",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Cross-Agent desktop AI orchestration CLI and MCP server",
   "license": "Apache-2.0",
   "main": "index.cjs",

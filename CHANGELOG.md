@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+Grouped four international tools in the first banner row and seven Chinese products in the next two rows. No runtime changes.
+
 ## 0.1.3
 
 Switched to a 11-product grid of agent harnesses and desktop assistants. Seven tiles embed original Windows app icons, including Doubao and SenseTime Raccoon. No runtime changes.

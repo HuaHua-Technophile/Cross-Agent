@@ -23,7 +23,7 @@ The installer refuses unmanaged extensions, links, unexpected files and changed 
 The source tree is self-contained. The three local tarballs are optional. From the folder containing the tarballs, in a fresh project, install the CLI and any desired adapter side by side.
 
 ```powershell
-pnpm add ./cross-agent-cli-0.1.3.tgz ./cross-agent-workbuddy-0.1.3.tgz
+pnpm add ./cross-agent-cli-0.1.4.tgz ./cross-agent-workbuddy-0.1.4.tgz
 pnpm exec cross-agent-workbuddy install
 pnpm exec cross-agent doctor workbuddy
 ```
