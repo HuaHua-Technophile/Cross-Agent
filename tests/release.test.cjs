@@ -29,3 +29,12 @@ test('reject chat state, tickets and credentials even if accidentally staged',()
   for(const raw of [JSON.stringify({token:sample}),'?token='+sample,'X-Workspace-Token: '+sample])
     assert.throws(()=>audit('fixture.txt',Buffer.from(raw)));
 });
+
+test('release notes use a version initialized inside the publish step',()=>{
+  const workflow=fs.readFileSync('.github/workflows/checks.yml','utf8');
+  const publish=workflow.split('Publish after verifying all five uploads')[1].split('  npm:')[0];
+  const version=publish.indexOf('v="${tag#v}"');
+  assert.ok(version>publish.indexOf('tag="$GITHUB_REF_NAME"')&&version>=0);
+  assert.ok(publish.indexOf('cross-agent-cli-$v.tgz')>version);
+  assert.doesNotMatch(publish,/Windows\.zip/);
+});

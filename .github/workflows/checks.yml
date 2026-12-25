@@ -81,6 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
+          v="${tag#v}"
           test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           mapfile -t assets < <(jq -r '.products[]' build.json)
           assets+=(SHA256SUMS.txt build.json)
