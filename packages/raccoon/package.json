@@ -9,7 +9,8 @@
   },
   "bin": {
     "cross-agent-raccoon": "index.cjs",
-    "cross-agent-raccoon-native": "raccoon-native.cjs"
+    "cross-agent-raccoon-native": "raccoon-native.cjs",
+    "cross-agent-raccoon-inbox": "raccoon-inbox.cjs"
   },
   "keywords": [
     "windows",
@@ -35,6 +36,7 @@
     "raccoon-timeline.cjs",
     "raccoon-history.cjs",
     "raccoon-native.cjs",
+    "raccoon-inbox.cjs",
     "raccoon-idle.cjs",
     "native-window.py",
     "desktop_endpoint.py"
