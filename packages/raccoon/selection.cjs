@@ -1,5 +1,5 @@
 'use strict';
-// Shared, dependency-free policy. Only successful, explicitly requested selections are saved.
+// Local product preferences. Initial setup never sends a model prompt.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const fields=['model','thinking','contextWindow'];
 function policy(agent,root=path.join(os.homedir(),'AppData','Local','Cross-Agent','preferences')){
@@ -10,6 +10,44 @@ function policy(agent,root=path.join(os.homedir(),'AppData','Local','Cross-Agent
     const v=JSON.parse(fs.readFileSync(file,'utf8'));
     if(!v||typeof v.model!=='string'||Object.keys(v).some(k=>!fields.includes(k)))throw Error('Invalid saved selection');
     return v;
+  }
+  function check(catalog,v){
+    if(!v)throw Error('SETUP_REQUIRED: run configure '+agent+' before starting a new task');
+    const matches=catalog.items.filter(x=>x.id===v.model&&x.available);
+    if(matches.length!==1)throw Error('SETUP_REQUIRED: refresh models and select an available model');
+    const item=matches[0];
+    for(const [key,options] of [['thinking',item.thinkingLevels],['contextWindow',item.contextWindows]]){
+      if(options.length?!options.includes(v[key]):v[key]!=null)
+        throw Error('SETUP_REQUIRED: choose a supported '+key+' for '+v.model);
+    }
+    return v;
+  }
+  function describe(catalog){
+    const result={...catalog,saved:null,configured:false};
+    try{
+      result.saved=saved();
+      check(catalog,result.saved);
+      result.configured=true;
+    }catch{result.nextAction='configure'}
+    return result;
+  }
+  function configure(catalog,args){
+    if(!args||args.confirmed!==true||Object.keys(args).some(k=>![...fields,'confirmed'].includes(k)))
+      throw Error('Explicit user confirmation required. Configure preferences separately from tasks.');
+    const input=Object.fromEntries(fields.filter(k=>args[k]!=null).map(k=>[k,args[k]]));
+    check(catalog,input);
+    write(input);
+    return {agent,configured:true,saved:input};
+  }
+  function forSend(catalog,args={},session=null){
+    if(session)return resolve(catalog,args,session);
+    if(args.sessionId||args.after)throw Error('No verified session');
+    const initial=check(catalog,saved());
+    const same=args.model===undefined||args.model===initial.model;
+    const merged=same?{...initial,...Object.fromEntries(Object.entries(args).filter(([,v])=>v!==undefined))}:args;
+    const choice=resolve(catalog,merged);
+    if(args.remember===true)check(catalog,choice);
+    return {...choice,selectionSource:fields.some(k=>args[k]!=null)?'request':'saved'};
   }
   function resolve(catalog,args={},session=null,fallback=null){
     if(args.remember!==undefined&&typeof args.remember!=='boolean')throw Error('remember must be boolean');
@@ -35,6 +73,9 @@ function policy(agent,root=path.join(os.homedir(),'AppData','Local','Cross-Agent
     if(reply?.modelCheck!=='verified'||!reply.runId||!reply.answer||reply.model!==choice.model||
        fields.some(k=>choice[k]!=null&&reply[k]!==choice[k]))throw Error('Choice differs from the completed session');
     const data=Object.fromEntries(fields.filter(k=>choice[k]!=null).map(k=>[k,choice[k]]));
+    return write(data);
+  }
+  function write(data){
     fs.mkdirSync(root,{recursive:true,mode:0o700});
     const tmp=file+'.'+crypto.randomUUID()+'.tmp';
     try{
@@ -43,7 +84,7 @@ function policy(agent,root=path.join(os.homedir(),'AppData','Local','Cross-Agent
     }finally{fs.rmSync(tmp,{force:true})}
     return true;
   }
-  return {saved,resolve,record,forget(){fs.rmSync(file,{force:true});return {forgotten:agent}}};
+  return {saved,resolve,record,configure,describe,forSend,forget(){fs.rmSync(file,{force:true});return {forgotten:agent}}};
 }
 function flags(choice){
   return ['--model',choice.model,...(choice.thinking?['--thinking',choice.thinking]:[]),

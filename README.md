@@ -47,11 +47,18 @@ node setup.cjs uninstall all
 
 ## 🎛️ 选择模型和参数
 
-先用 `models` 查看目标客户端的模型 ID、思考档位 `thinkingLevels` 和上下文窗口 `contextWindows`。按同一行的值填写 `model`、`thinking`、`contextWindow`。窗口按 token 计，和单次最大输出分开显示。小浣熊列出的是本机已有的托管配置，不能保证远端仍有额度。
+第一次向某款产品派单前，先打开该客户端，在终端运行对应的配置向导。只安装一款时只需配置该产品。向导不会发送模型任务。
 
-新任务可省略模型。此时先查你明确保存的产品偏好，再查客户端的唯一默认模型。没有可确认的默认值或选项已失效时，会在发送前停止。续聊沿用原会话设置。需要换模型时请新建会话。
+```powershell
+node $ca configure workbuddy
+node $ca configure raccoon
+```
 
-只有明确要保存时才传 `remember=true`。成功回读后按产品保存，不更改客户端的全局设置。用 `node $ca forget workbuddy` 或 `node $ca forget raccoon` 清除偏好。
+按列表依次选择模型、思考强度和上下文窗口，核对后输入 `y` 保存。窗口按 token 计，与单次最大输出分开。模型没有开放某个参数时，向导会跳过该项，由客户端管理。取消或未完成配置时，新任务不会投递。
+
+运行 `node $ca models workbuddy` 或 `node $ca models raccoon`，查看 `configured`、`saved` 和可用选项。小浣熊列出本机托管配置，不能保证远端服务和额度可用。默认值失效时需重新配置。
+
+后续任务直接沿用该产品的偏好。单次覆盖不改变默认值。只有明确要求更新时才传 `remember=true`，成功回读后再保存。已有会话沿用原设置。用 `node $ca forget workbuddy` 或 `node $ca forget raccoon` 清除偏好，下次新建任务前需重新配置。
 
 ## 🚀 先核对目录，再派单
 
@@ -60,10 +67,10 @@ node setup.cjs uninstall all
 ```powershell
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 $dir = (Get-Location).Path
-@{cwd=$dir;model='deepseek-v4.1-flash'} | ConvertTo-Json -Compress | node $ca resolve workbuddy
+@{cwd=$dir} | ConvertTo-Json -Compress | node $ca resolve workbuddy
 ```
 
-下面以腾讯 Flash 为例，先确认本机列表含有该 ID。两次 `send --live` 会执行真实任务。每轮先生成并保存唯一的请求 ID。第二轮只给增量，用来验证它记住了第一轮的数字。
+下面使用已确认的 WorkBuddy 偏好。两次 `send --live` 会执行真实任务。每轮先生成并保存唯一的请求 ID。第二轮只给增量，用来验证它记住了第一轮的数字。
 
 ```powershell
 $job = @{
@@ -71,7 +78,6 @@ $job = @{
   title='续聊测试'
   task='只心算 12 加 7，回复数字，不调用工具。'
   requestId=[guid]::NewGuid().ToString()
-  model='deepseek-v4.1-flash'
 }
 $first = $job | ConvertTo-Json -Compress | node $ca send workbuddy --live | ConvertFrom-Json
 if ($LASTEXITCODE -or !$first.runId) { throw '先查桌面历史，禁止自动重发' }
@@ -85,7 +91,7 @@ $job.task = '把上轮结果加 3，只回复数字，不调用工具。'
 $job | ConvertTo-Json -Compress | node $ca send workbuddy --live
 ```
 
-第一轮应得 19，第二轮应得 22。使用小浣熊时，把产品名换为 `raccoon`，模型改用 `models raccoon` 列出的本机 ID。也可用 `project` 指定已登记的项目名，不能与 `cwd` 同时传入。桌面手动续聊后，先用 `last` 查询新轮次，不能继续沿用旧的 `after`。
+第一轮应得 19，第二轮应得 22。使用小浣熊时，把产品名换为 `raccoon`，先确认小浣熊的偏好已保存。也可用 `project` 指定已登记的项目名，不能与 `cwd` 同时传入。桌面手动续聊后，先用 `last` 查询新轮次，不能继续沿用旧的 `after`。
 
 ```powershell
 @{cwd=$dir;sessionId=$first.sessionId} | ConvertTo-Json -Compress | node $ca last workbuddy

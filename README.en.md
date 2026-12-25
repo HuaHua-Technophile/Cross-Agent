@@ -31,7 +31,7 @@ Replace `all` with `workbuddy` or `raccoon` to install one adapter. No dependenc
 
 ## 🎛️ Model settings
 
-Query `models` first. Use the selected row's exact ID, thinking level and context length in tokens. New tasks can omit a model if a saved choice or unique desktop default exists. Use `remember=true` only on explicit request and `forget` to clear a product preference. Continuations retain session settings. See [model selection](docs/integration.md#model-selection).
+Before the first task, run `node $ca configure workbuddy` or `node $ca configure raccoon` for each product you use. Choose the model, thinking level and context window and confirm with `y`. Unavailable options stay under client control. This sends no prompt. Check `configured` and `saved` with `models`. Missing or stale preferences block new tasks. Existing sessions retain their bindings. See [model selection](docs/integration.md#model-selection).
 
 ## 🚀 Send and resume
 
@@ -39,8 +39,8 @@ Choose a disposable directory before testing. The first command below checks the
 
 ```powershell
 $dir = (Get-Location).Path
-@{cwd=$dir;model='deepseek-v4.1-flash'} | ConvertTo-Json -Compress | node $ca resolve workbuddy
-$job = @{cwd=$dir;title='Continuity check';task='Add 12 and 7. Reply with the number only. No tools.';model='deepseek-v4.1-flash';requestId=[guid]::NewGuid().ToString()}
+@{cwd=$dir} | ConvertTo-Json -Compress | node $ca resolve workbuddy
+$job = @{cwd=$dir;title='Continuity check';task='Add 12 and 7. Reply with the number only. No tools.';requestId=[guid]::NewGuid().ToString()}
 $first = $job | ConvertTo-Json -Compress | node $ca send workbuddy --live | ConvertFrom-Json
 if ($LASTEXITCODE -or !$first.runId) { throw 'Inspect the desktop session before retrying.' }
 $job.Remove('title')

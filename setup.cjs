@@ -102,6 +102,7 @@ function manage(action,target,profile=os.homedir()){
     if(!adapters.some(n=>stat(dest(n)))&&existing.cli){remove(dest('cli'),src('cli'));report.changed.push('cli')}
     empty(root);empty(path.dirname(root));
   }
+  if(action==='install')report.next=names.map(agent=>['node',report.cli,'configure',agent]);
   return report;
 }
 if(require.main===module){

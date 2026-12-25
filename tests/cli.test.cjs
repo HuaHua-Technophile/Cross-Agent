@@ -7,7 +7,7 @@ test('MCP defaults to read-only and refuses directory overrides',()=>{
   assert.deepEqual(rpc(doc,'tools/list').result.tools.map(t=>t.name),['cross_agent_doctor','cross_agent_models']);
   assert.ok(rpc(doc,'tools/call',{name:'cross_agent_send',arguments:{}}).result.isError);
   const live=server({live:true,cwd:__dirname});
-  assert.equal(rpc(live,'tools/list').result.tools.length,3);
+  assert.equal(rpc(live,'tools/list').result.tools.length,4);
   assert.ok(rpc(live,'tools/call',{name:'cross_agent_send',arguments:{agent:'workbuddy',cwd:'other'}}).result.isError);
   assert.throws(()=>server({live:true}),/allow-dir/);
   assert.equal(doc({jsonrpc:'2.0',method:'notifications/initialized'}),undefined);

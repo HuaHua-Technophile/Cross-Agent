@@ -13,7 +13,9 @@ const {policy,flags}=require('./selection.cjs');
 const preferences=policy('raccoon');
 function run(action,q={},live=false){
   if(action==='forget')return preferences.forget();
-  if(action==='models')return {...catalog(),saved:preferences.saved()};
+  if(action==='models')return preferences.describe(catalog());
+  if(action==='configure')return preferences.configure(catalog(),q);
+  if(action==='send'&&!q.sessionId&&live&&!preferences.saved())throw Error('SETUP_REQUIRED: configure this adapter first');
   if(action==='send'&&!live)throw Error('Require --live');
 
   if(action==='doctor')return JSON.parse(spawnSync(process.execPath,[path.join(__dirname,'raccoon.cjs'),'--compat'],{encoding:'utf8',windowsHide:true,timeout:30000}).stdout||'{"compatible":false}');
@@ -30,7 +32,9 @@ function run(action,q={},live=false){
     if(path.relative(row.workspace,target.cwd))throw Error('Session does not belong to the requested directory');
     return row;
   }
-  const choice=preferences.resolve(catalog(),q,q.sessionId?run('last',q):null);
+  const data=catalog();
+  const select=action==='send'||preferences.saved()?preferences.forSend:preferences.resolve;
+  const choice=select(data,q,q.sessionId?run('last',q):null);
   const target=invoke(['--resolve',...ref,...flags(choice)]);
   if(action==='resolve')return {...target,selectionSource:choice.selectionSource};
   if(!live||!q.task?.trim()||!(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(q.requestId)))
@@ -57,7 +61,7 @@ module.exports={run};
 if(require.main===module){
   const [action,flag]=process.argv.slice(2);
   try{
-    if(!action||action==='--help')console.log('cross-agent-raccoon doctor|models|forget|resolve|send --live|last   (JSON stdin)');
-    else console.log(JSON.stringify(run(action,['resolve','send','last'].includes(action)?JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,'')):{},flag==='--live')));
+    if(!action||action==='--help')console.log('cross-agent-raccoon doctor|models|configure|forget|resolve|send --live|last   (JSON stdin)');
+    else console.log(JSON.stringify(run(action,['configure','resolve','send','last'].includes(action)?JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,'')):{},flag==='--live')));
   }catch(e){console.error(e.message);process.exitCode=1}
 }

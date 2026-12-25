@@ -79,6 +79,14 @@ if(!$row.CommandLine -or $row.CommandLine -match 'remote-debugging|--inspect'){t
         env={**os.environ,'CA_WB_IMAGE':str(wb.DESKTOP/'WorkBuddy-app.exe')},timeout=12,stderr=subprocess.DEVNULL))
 
 
+def initial_preferences():
+    file=Path.home()/'AppData'/'Local'/'Cross-Agent'/'preferences'/'workbuddy.json'
+    if not file.is_file():raise RuntimeError('SETUP_REQUIRED: configure workbuddy first')
+    data=json.loads(file.read_text(encoding='utf8'))
+    if not data.get('model'):raise RuntimeError('SETUP_REQUIRED: invalid WorkBuddy preferences')
+    return data
+
+
 def preflight(args,task):
     model=getattr(args,'model',None)
     if not model or not args.allow_model or args.live!='workbuddy':
@@ -91,6 +99,11 @@ def preflight(args,task):
     if after is not None and not re.fullmatch('[0-9a-f]{32}',after):raise ValueError('Invalid previous run ID')
     if after is None and (not args.title or not args.title.strip() or len(args.title)>64):raise ValueError('Provide a title')
     if after is not None and args.title is not None:raise ValueError('Cannot retitle during continuation')
+    if after is None:
+        saved=initial_preferences()
+        if args.model==saved['model']:
+            if getattr(args,'thinking',None) is None:args.thinking=saved.get('thinking')
+            if getattr(args,'context_window',None) is None:args.context_window=saved.get('contextWindow')
     wb.check_client(allow_stopped=True)
     project=args.project
     target=wb.target(project)

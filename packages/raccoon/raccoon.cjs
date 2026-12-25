@@ -38,8 +38,10 @@ const contextWindow=args['context-window']===undefined?undefined:Number(args['co
 if(contextWindow!==undefined&&(!Number.isSafeInteger(contextWindow)||contextWindow<=0))throw Error('Invalid context window');
 if(args.resolve){
   const {cwd,project,origin}=store.resolveTarget(args);
-  const b=store.binding(args.model,contextWindow,args.thinking);
-  console.log(JSON.stringify({cwd,project,origin,model:b.model,contextWindow:b.contextWindow,thinking:args.thinking??null,maxOutputTokens:b.maxTokens}));
+  const prefs=require('./selection.cjs').policy('raccoon');
+  const resolved=!args.model&&prefs.saved()?prefs.forSend(store.catalog(),{contextWindow,thinking:args.thinking}):{model:args.model,contextWindow,thinking:args.thinking};
+  const b=store.binding(resolved.model,resolved.contextWindow,resolved.thinking);
+  console.log(JSON.stringify({cwd,project,origin,model:b.model,contextWindow:b.contextWindow,thinking:resolved.thinking??null,maxOutputTokens:b.maxTokens}));
   process.exit(0);
 }
 if (args.resume!==undefined && (!args.resume || args.ask===undefined || args.title!==undefined))
@@ -61,7 +63,7 @@ if(args.doctor){
   } finally {db.close();}
   process.exit();
 }
-if(args.models){console.log(JSON.stringify(store.catalog()));process.exit(0)}
+if(args.models){console.log(JSON.stringify(require('./selection.cjs').policy('raccoon').describe(store.catalog())));process.exit(0)}
 function lookup(sid,connection){
   const {db,repo}=connection||store.connect();
   try {
@@ -153,7 +155,10 @@ if(args.inspect!==undefined || args.last!==undefined){
 if (!args.acp && !args.ask?.trim()) throw Error('Use --models, --inspect ACP_ID, --ask TEXT [--model ID] [--cwd DIR] [--title TITLE] [--resume ACP_ID], or --acp');
 const cwd=store.resolveTarget({project:args.project,cwd:args.cwd??(args.project===undefined?
   (args.resume?lookup(args.resume).workspace_dir:process.cwd()):undefined)}).cwd;
-if(!args.resume&&!args.acp)store.binding(args.model,contextWindow,args.thinking);
+function newChoice(){
+  return require('./selection.cjs').policy('raccoon').forSend(store.catalog(),{model:args.model,contextWindow,thinking:args.thinking});
+}
+if(!args.resume&&!args.acp)newChoice();
 const native=spawn(store.exe,[],{cwd,windowsHide:true,stdio:['pipe','pipe','pipe'],
   env:{...process.env,BOX_AGENT_HOME:store.agentHome}});
 const pending=new Map(),sessions=new Map();
@@ -265,7 +270,10 @@ function incoming(obj){
         throw Error('Session already loaded. Close it before reloading.');
       const target=store.resolveTarget({cwd:p.cwd});
       const dir=target.cwd;
-      info=method==='session/new'?{id:randomUUID(),...target,binding:store.binding(args.model,contextWindow,args.thinking),thinking:args.thinking,started:Date.now()}:resumeInfo(p.sessionId,dir);
+      if(method==='session/new'){
+        const choice=newChoice();
+        info={id:randomUUID(),...target,binding:store.binding(choice.model,choice.contextWindow,choice.thinking),thinking:choice.thinking,started:Date.now()};
+      }else info=resumeInfo(p.sessionId,dir);
       const isProject=info.persisted?!!info.projectRoot:!!target.workspace;
       const mode=info.persisted?(info.sessionMode||'general'):(target.workspace?.taskType==='code'?'code_agent':'general');
       obj.params=store.wire.acpRequestParams(method,{...p,cwd:dir,_meta:{
