@@ -1,0 +1,550 @@
+#!/usr/bin/env node
+'use strict';
+// Opt-in desktop-owned turns. No hooks, synthetic events, UI input or ACP fallback.
+const fs = require('node:fs'),
+  path = require('node:path'),
+  os = require('node:os');
+const { execFileSync } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
+const ticket = path.join(os.tmpdir(), 'ca-raccoon-window.json');
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+function check(ok, message) {
+  if (!ok) throw Error(message);
+}
+function endpoint() {
+  const raw = fs.readFileSync(ticket, 'utf8');
+  const { pid, port, expires } = JSON.parse(raw);
+  function valid() {
+    check(
+      Number.isSafeInteger(expires) &&
+        expires > Date.now() &&
+        expires <= Date.now() + 900000 &&
+        fs.readFileSync(ticket, 'utf8') === raw,
+      'Temporary window expired or changed',
+    );
+  }
+  function verify() {
+    valid();
+    check(Number.isInteger(pid) && Number.isInteger(port), 'Invalid endpoint');
+    execFileSync(
+      'python',
+      [
+        '-I',
+        '-B',
+        '-c',
+        "import sys,os;sys.path.insert(0,sys.argv[1]);from desktop_endpoint import verify_loopback,require_watchdog;require_watchdog(int(sys.argv[3]),int(sys.argv[2]),int(sys.argv[4]));from pathlib import Path;verify_loopback(int(sys.argv[2]),int(sys.argv[3]),Path(os.environ['ProgramFiles'])/'@raccoonoffice-desktop/商汤小浣熊.exe')",
+        __dirname,
+        String(port),
+        String(pid),
+        String(expires),
+      ],
+      { windowsHide: true, timeout: 4000, stdio: 'ignore' },
+    );
+  }
+  const lease = ticket + '.' + pid + '.' + port + '.active';
+  check(Number.isInteger(port) && Number.isInteger(pid), 'Invalid endpoint');
+  valid();
+  fs.writeFileSync(lease, String(process.pid), { flag: 'wx' });
+  const release = () => fs.unlinkSync(lease);
+  try {
+    verify();
+  } catch (error) {
+    release();
+    throw error;
+  }
+  return { release, host: '127.0.0.1:' + port, verify, valid, expires };
+}
+async function connect() {
+  const { host, valid, verify, expires, release } = endpoint();
+  try {
+    const response = await fetch('http://' + host + '/json/list', {
+      redirect: 'error',
+      signal: AbortSignal.timeout(2500),
+    });
+    const pages = (await response.json()).filter(
+      (p) => p.type === 'page' && p.url.startsWith('raccoon-desktop://shell/'),
+    );
+    check(pages.length === 1, 'Expected one desktop shell');
+    const url = pages[0].webSocketDebuggerUrl;
+    check(
+      url.startsWith('ws://' + host + '/devtools/page/') && /^[a-z0-9-]+$/i.test(url.split('/').pop()),
+      'Unexpected shell address',
+    );
+    const ws = new WebSocket(url);
+    try {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error('Desktop unavailable')), 3000);
+        ws.onopen = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        ws.onerror = () => {
+          clearTimeout(timer);
+          reject(Error('Desktop connection failed'));
+        };
+      });
+      verify();
+    } catch (error) {
+      ws.close();
+      throw error;
+    }
+    let seq = 0;
+    function rpc(method, params) {
+      valid();
+      return new Promise((resolve, reject) => {
+        const id = ++seq;
+        const fail = () => {
+          clearTimeout(timer);
+          reject(Error('Desktop operation unconfirmed'));
+        };
+        const timer = setTimeout(fail, 10000);
+        ws.onerror = ws.onclose = fail;
+        ws.onmessage = (e) => {
+          const r = JSON.parse(e.data);
+          if (r.id !== id) return;
+          if (r.error || r.result?.exceptionDetails) return fail();
+          clearTimeout(timer);
+          resolve(r.result.result);
+        };
+        ws.send(JSON.stringify({ id, method, params }));
+      });
+    }
+    async function call(fn, value) {
+      const { objectId } = await rpc('Runtime.evaluate', { expression: '(' + ref.toString() + ')()' });
+      try {
+        return (
+          await rpc('Runtime.callFunctionOn', {
+            objectId,
+            functionDeclaration: fn.toString(),
+            arguments: [{ value }],
+            awaitPromise: true,
+            returnByValue: true,
+          })
+        ).value;
+      } finally {
+        await rpc('Runtime.releaseObject', { objectId });
+      }
+    }
+    return {
+      call,
+      close: () => {
+        ws.close();
+        release();
+      },
+      expires,
+    };
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+function ref() {
+  if (location.protocol !== 'raccoon-desktop:' || location.host !== 'shell' || !window.desktopClient)
+    throw Error('shell');
+  let n = 0;
+  for (const root of [document, document.documentElement, document.body]) {
+    const key = Object.getOwnPropertyNames(root).find((k) => k.startsWith('__reactContainer$'));
+    const stack = [root[key]?.stateNode?.current];
+    while (stack.length && n++ < 80000) {
+      const el = stack.pop();
+      if (!el) continue;
+      if (el.child) stack.push(el.child);
+      if (el.sibling) stack.push(el.sibling);
+      const a = el.memoizedProps?.client;
+
+      if (
+        a &&
+        typeof a.send === 'function' &&
+        typeof a.select === 'function' &&
+        typeof a.create === 'function' &&
+        Array.isArray(a.runningSessionIds) &&
+        Array.isArray(a.messages)
+      )
+        return a;
+    }
+  }
+  throw Error('Unsupported client controller');
+}
+
+async function create(q) {
+  if (
+    this.loading ||
+    this.anyBusy ||
+    this.busy ||
+    this.runningSessionIds.length ||
+    this.selected ||
+    this.pendingDecisionRequestId
+  )
+    throw Error('Start from idle home');
+  const s = await window.desktopClient.createConversation(q);
+  return s.id;
+}
+async function open(q) {
+  if (this.selected || this.anyBusy || this.loading || this.busy || this.runningSessionIds.length)
+    return false;
+  const api = window.desktopClient;
+  const s = (await api.listSessions({})).sessions.find((x) => x.id === q.id);
+  if (!s || s.desktopCreationRequestId !== q.creationRequestId || s.workspace_dir !== q.cwd) return false;
+  const h = await api.getMessages({ sessionId: q.id });
+  if (h.messages.length || h.runtimeState?.busy !== false) return false;
+  return (await this.select(s)) === true;
+}
+async function send(q) {
+  const a = this,
+    s = a.selected,
+    id = q.id;
+  const b = s?.clientBinding?.modelBinding;
+  if (
+    !s ||
+    s.id !== id ||
+    s.desktopCreationRequestId !== q.creationRequestId ||
+    s.workspace_dir !== q.cwd ||
+    s.clientWorkspaceGrant?.workspaceId !== q.workspaceId ||
+    b?.model !== q.model ||
+    b.contextWindow !== q.contextWindow ||
+    (s.modelSelection?.thinking_level ?? s.initialThinkingLevel) !== q.thinking ||
+    s.readonly ||
+    s.clientReplayTimeout ||
+    s.pendingModelBinding ||
+    s.clientBinding?.recovery?.replayAbandoned ||
+    (s.modelSelection?.model && s.modelSelection.model !== q.model) ||
+    s.clientTeamId ||
+    s.clientSelectedConnectorIds?.length ||
+    s.expertSelection?.id ||
+    s.clientSupplementDrafts?.length ||
+    s.clientPendingHistoryRunId ||
+    s.clientBinding?.historyEdit ||
+    s.waitingForInput ||
+    a.loading ||
+    a.busy ||
+    a.anyBusy ||
+    a.pendingDecisionRequestId ||
+    a.messages.at(-1)?.persistencePending ||
+    a.messages.at(-1)?.completionUnverified ||
+    a.replayState ||
+    a.taskRecoveries.has(id) ||
+    a.recoveringTaskIds.includes(id) ||
+    a.runningSessionIds.length ||
+    a.messages.length !== q.count ||
+    (q.count && (a.messages.at(-1).status !== 'complete' || a.messages.at(-1).runId !== q.after))
+  )
+    throw Error('Unsafe or stale desktop session');
+  return (
+    (await a.send(q.text, [], {
+      session: s,
+      thinkingEnabled: q.thinking !== 'off',
+      raccoonThinkingLevel: q.thinking,
+      mcpAppContextCaptured: true,
+    })) === true
+  );
+}
+async function sample(id) {
+  const a = this;
+  if (a.selected?.id !== id) throw Error('Selection changed');
+  const m = a.messages.at(-1);
+  const h = await window.desktopClient.getMessages({ sessionId: id });
+  const last = h.messages.at(-1);
+  return {
+    running: a.runningSessionIds.includes(id),
+    recover: a.taskRecoveries.has(id) || a.recoveringTaskIds.includes(id),
+    prompt: m?.promptId,
+    unverified: !!(m?.completionUnverified || m?.persistencePending),
+    busy: h.runtimeState?.busy,
+    count: a.messages.length,
+    role: m?.role,
+    status: m?.status,
+    run: m?.runId,
+    chars: m?.stages
+      ?.filter((x) => x.type === 'generate' && typeof x.content === 'string')
+      .reduce((n, x) => n + x.content.length, 0),
+    linked: !!m?.promptId && m.promptId === last?.contents?.at(-1)?.content?.promptId,
+    stages: m?.stages?.length,
+    persisted: last?.contents?.at(-1)?.content?.status,
+    turn: last?.turn_id,
+  };
+}
+function history(store, q) {
+  const { db, repo } = store.connect();
+  try {
+    db.exec('BEGIN');
+    const rows = db
+      .prepare(
+        "SELECT id FROM sessions WHERE available=1 AND json_extract(payload_json,'$.desktopCreationRequestId')=?",
+      )
+      .all(q.creationRequestId);
+    check(rows.length === 1 && rows[0].id === q.id, 'Session identity mismatch');
+    const s = repo.getSession(q.id),
+      b = s.clientBinding?.modelBinding;
+    store.checkHandoff(s);
+    store.checkWorkspace(s);
+    check(
+      s.workspace_dir === q.cwd &&
+        s.clientWorkspaceGrant?.workspaceId === q.workspaceId &&
+        s.clientWorkspaceGrant.kind === 'selected-workspace' &&
+        s.clientBinding.acpSessionId === q.id &&
+        !s.clientSelectedConnectorIds?.length &&
+        !s.clientSupplementDrafts?.length &&
+        !s.expertSelection?.id &&
+        !s.clientPendingHistoryRunId &&
+        !s.clientBinding.historyEdit,
+      'Unsafe desktop binding',
+    );
+    check(
+      b?.model === q.model &&
+        b.contextWindow === q.contextWindow &&
+        (s.modelSelection?.thinking_level ?? s.initialThinkingLevel) === q.thinking,
+      'Desktop model, window or thinking differs from request',
+    );
+    const page = repo.getMessagePage(q.id, 100, 0);
+    check(page.paging.total === page.messages.length, 'Incomplete history');
+    return page.messages;
+  } finally {
+    db.close();
+  }
+}
+function verifyPair(rows, run, text, prompt) {
+  const u = rows.at(-2),
+    a = rows.at(-1);
+  check(
+    u?.role === 'user' &&
+      a?.role === 'assistant' &&
+      u.turn_id === run &&
+      a.turn_id === run &&
+      (text === undefined || u.contents.at(-1)?.content === text),
+    'Unexpected user or assistant turn',
+  );
+  check(
+    [u, a].every((m) =>
+      m.contents.every(
+        (p) => (!p.turn_id || p.turn_id === run) && !p.replyPending && !p.content?.replyPending,
+      ),
+    ),
+    'Pending history',
+  );
+  const c = a.contents.at(-1).content;
+  check(
+    c?.status === 'complete' &&
+      !c.completionUnverified &&
+      !c.persistencePending &&
+      c.promptId &&
+      (!prompt || prompt === c.promptId),
+    'No verified completion',
+  );
+  const answer = c.stages
+    .filter((x) => x.type === 'generate' && typeof x.content === 'string')
+    .map((x) => x.content)
+    .join('');
+  check(answer.trim(), 'No generated answer');
+  return answer;
+}
+function observe(state, r, q) {
+  check(!r.recover, 'Desktop recovery detected');
+  if (
+    !state.run &&
+    ((r.count === q.count && r.run === q.after) || (r.count === q.count + 1 && r.role === 'user'))
+  ) {
+    state.start ??= Date.now();
+    check(Date.now() - state.start < 5000, 'Desktop turn not observed');
+    return false;
+  }
+  check(
+    r.role === 'assistant' &&
+      r.count === q.count + 2 &&
+      uuid.test(r.run) &&
+      r.run !== q.after &&
+      (!state.run || state.run === r.run),
+    'Unexpected desktop turn or recovery',
+  );
+  state.run = r.run;
+  if (r.prompt) {
+    check(!state.prompt || r.prompt === state.prompt, 'Prompt changed');
+    state.prompt = r.prompt;
+  }
+  const failed = (status) => ['interrupted', 'cancelled', 'failed', 'error', 'canceled'].includes(status);
+  check(!failed(r.status) && !(r.turn === r.run && failed(r.persisted)), 'Desktop interrupted or failed');
+  if (
+    r.running &&
+    r.busy &&
+    r.linked &&
+    r.turn === r.run &&
+    r.status === 'running' &&
+    r.persisted === 'running'
+  ) {
+    state.samples++;
+    if (r.chars > 0) {
+      if (state.chars && r.chars > state.chars) state.incremental = true;
+      state.chars = r.chars;
+    }
+  }
+  if (r.running || r.busy) return false;
+  if (r.unverified || r.status === 'running' || r.persisted === 'running' || r.turn === q.after) {
+    state.settling ??= Date.now();
+    check(Date.now() - state.settling < 9000, 'Desktop persistence unconfirmed');
+    return false;
+  }
+  check(
+    r.status === 'complete' &&
+      r.busy === false &&
+      r.running === false &&
+      r.persisted === 'complete' &&
+      r.linked &&
+      r.turn === r.run,
+    'Desktop failed, interrupted or unverified',
+  );
+  return true;
+}
+async function run(args, text) {
+  const id = args.resume,
+    after = args.after,
+    creationRequestId = args['request-id'];
+  check(
+    args.live &&
+      args.project?.trim() &&
+      text.trim() &&
+      text.length <= 64000 &&
+      uuid.test(creationRequestId) &&
+      creationRequestId[14] === '4' &&
+      /^[89ab]$/.test(creationRequestId[19]) &&
+      (id === undefined
+        ? after === undefined && args.title?.trim()
+        : uuid.test(id) && uuid.test(after) && args.title === undefined),
+    'Require --live --project NAME --request-id UUIDv4 and --title TITLE or --resume ID --after RUN with stdin',
+  );
+  check(require('./raccoon-compat.cjs').inspect().compatible, 'Unsupported desktop');
+  const store = require('./raccoon-store.cjs');
+  const { workspace, cwd, origin } = store.resolveTarget({ project: args.project });
+  check(
+    origin === 'desktop' && workspace?.explicitlySelected && workspace.taskType === 'code' && workspace.id,
+    'Select a registered desktop code project',
+  );
+  const { model, thinking, contextWindow } = require('./selection.cjs')
+    .policy('raccoon')
+    .forSend(store.catalog(), {
+      contextWindow: args['context-window'] === undefined ? undefined : Number(args['context-window']),
+    });
+  check(
+    model && /^level_[1-5]$/.test(thinking) && Number.isSafeInteger(contextWindow),
+    'Configure a hosted thinking model',
+  );
+  const q = { id, after, creationRequestId, cwd, workspaceId: workspace.id, model, thinking, contextWindow };
+  const { call, close, expires } = await connect();
+  try {
+    check(expires - Date.now() > 30000, 'Too little time in temporary window');
+    const dir = path.join(os.homedir(), 'AppData', 'Local', 'Cross-Agent', 'native-turns');
+    fs.mkdirSync(dir, { recursive: true });
+    const receipt = path.join(dir, creationRequestId + '.json');
+    if (!id) {
+      const { db } = store.connect();
+      try {
+        check(
+          !db
+            .prepare(
+              "SELECT id FROM sessions WHERE json_extract(payload_json,'$.desktopCreationRequestId')=?",
+            )
+            .get(creationRequestId),
+          'Request already exists',
+        );
+      } finally {
+        db.close();
+      }
+      fs.writeFileSync(
+        receipt,
+        JSON.stringify({ workspaceId: q.workspaceId, model, thinking, contextWindow }),
+        { flag: 'wx', mode: 0o600 },
+      );
+      q.id = await call(create, {
+        title: args.title,
+        creationRequestId,
+        workspaceId: q.workspaceId,
+        draftModel: { kind: 'hosted', id: model },
+        initialThinkingLevel: thinking,
+        draftPermissionMode: 'default',
+      });
+      check(uuid.test(q.id), 'Invalid created ID');
+      console.error(JSON.stringify({ desktopId: q.id, creationRequestId }));
+      check(history(store, q).length === 0 && (await call(open, q)), 'Unable to open empty session');
+      await delay(1000);
+    } else {
+      const prior = JSON.parse(fs.readFileSync(receipt, 'utf8'));
+      check(
+        prior.workspaceId === q.workspaceId &&
+          prior.model === model &&
+          prior.thinking === thinking &&
+          prior.contextWindow === contextWindow,
+        'Original request binding required',
+      );
+    }
+    const rows = history(store, q);
+    q.count = rows.length;
+    if (id) verifyPair(rows, after);
+    else check(!q.count, 'New session changed');
+    const before = await call(sample, q.id);
+    check(
+      before.busy === false &&
+        !before.running &&
+        !before.recover &&
+        before.count === q.count &&
+        (!id ||
+          (before.linked &&
+            before.turn === after &&
+            before.run === after &&
+            before.persisted === 'complete')),
+      'Desktop not ready',
+    );
+    // One durable submission slot per predecessor, including uncertain network outcomes.
+    const slot = path.join(dir, creationRequestId + '-' + (after || 'first') + '.json');
+    fs.writeFileSync(slot, JSON.stringify({ desktopId: q.id, after }), { flag: 'wx', mode: 0o600 });
+    check(expires - Date.now() > 15000, 'Window too close to expiry');
+    check(await call(send, { ...q, text }), 'Desktop did not acknowledge');
+    const state = { samples: 0, incremental: false };
+    while (true) {
+      const r = await call(sample, q.id);
+      if (observe(state, r, q)) break;
+      await delay(175);
+    }
+    const saved = history(store, q);
+    check(saved.length === q.count + 2, 'Unexpected final message count');
+    const answer = verifyPair(saved, state.run, text, state.prompt);
+    return {
+      desktopId: q.id,
+      sessionId: q.id,
+      runId: state.run,
+      model,
+      thinking,
+      contextWindow,
+      source: 'desktop',
+      runningSamples: state.samples,
+      incrementalTextObserved: state.incremental,
+      answer,
+    };
+  } finally {
+    close();
+  }
+}
+if (require.main === module && ['--approved-temporary-debug', '--finish'].includes(process.argv[2])) {
+  const result = require('node:child_process').spawnSync(
+    'python',
+    ['-I', '-B', path.join(__dirname, 'native-window.py'), ...process.argv.slice(2)],
+    { stdio: 'inherit', windowsHide: true },
+  );
+  process.exitCode = result.status ?? 1;
+} else if (require.main === module) {
+  const { values } = require('node:util').parseArgs({
+    options: {
+      live: { type: 'boolean' },
+      ...Object.fromEntries(
+        ['project', 'request-id', 'title', 'resume', 'after', 'context-window'].map((k) => [
+          k,
+          { type: 'string' },
+        ]),
+      ),
+    },
+  });
+  run(values, values.live ? fs.readFileSync(0, 'utf8').trim() : '')
+    .then((result) => console.log(JSON.stringify(result)))
+    .catch((error) => {
+      console.error(error.message, 'Inspect original session. Never automatically resubmit.');
+      process.exitCode = 1;
+    });
+}
+module.exports = { observe, verifyPair, send, history };

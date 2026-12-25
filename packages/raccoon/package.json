@@ -8,7 +8,8 @@
     "node": ">=24.13.0"
   },
   "bin": {
-    "cross-agent-raccoon": "index.cjs"
+    "cross-agent-raccoon": "index.cjs",
+    "cross-agent-raccoon-native": "raccoon-native.cjs"
   },
   "keywords": [
     "windows",
@@ -31,7 +32,11 @@
     "selection.cjs",
     "environment.cjs",
     "raccoon-timeline.cjs",
-    "raccoon-history.cjs"
+    "raccoon-history.cjs",
+    "raccoon-native.cjs",
+    "raccoon-idle.cjs",
+    "native-window.py",
+    "desktop_endpoint.py"
   ],
   "repository": {
     "type": "git",
