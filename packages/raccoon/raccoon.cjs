@@ -6,15 +6,15 @@ const {parseArgs} = require('node:util');
 const path = require('node:path');
 const fs = require('node:fs');
 const {values:args}=parseArgs({options:{
-  thinking:{type:'string'},'context-window':{type:'string'},acp:{type:'boolean'}, models:{type:'boolean'}, model:{type:'string'}, title:{type:'string'}, inspect:{type:'string'},
+  thinking:{type:'string'},'context-window':{type:'string'},acp:{type:'boolean'}, models:{type:'boolean'}, model:{type:'string'}, title:{type:'string'}, inspect:{type:'string'},progress:{type:'string'},
   cwd:{type:'string'}, ask:{type:'string'}, resume:{type:'string'},
   doctor:{type:'boolean'}, timeout:{type:'string'}, last:{type:'string'},
   projects:{type:'boolean'},project:{type:'string'},resolve:{type:'boolean'},after:{type:'string'},
   recover:{type:'string'},run:{type:'string'},
   watch:{type:'string'},compat:{type:'boolean'},active:{type:'boolean'}
 }});
-if ([args.acp,args.models,args.projects,args.resolve,args.doctor,args.compat,args.active,args.watch!==undefined,args.recover!==undefined,args.inspect!==undefined,args.last!==undefined,args.ask!==undefined].filter(Boolean).length!==1)
-  throw Error('Choose one: --doctor, --compat, --models, --projects, --resolve, --active, --watch ID, --recover ID --run ID, --inspect ID, --last ID, --ask TEXT, --acp');
+if ([args.acp,args.models,args.projects,args.resolve,args.doctor,args.compat,args.active,args.watch!==undefined,args.recover!==undefined,args.inspect!==undefined,args.progress!==undefined,args.last!==undefined,args.ask!==undefined].filter(Boolean).length!==1)
+  throw Error('Choose one: --doctor, --compat, --models, --projects, --resolve, --active, --watch ID, --recover ID --run ID, --inspect ID, --progress ID, --last ID, --ask TEXT, --acp');
 if(args.compat){
   const report=require('./raccoon-compat.cjs').inspect();
   console.log(JSON.stringify(report,null,2));
@@ -113,12 +113,31 @@ if(args.watch!==undefined){
   poll();
   return;
 }
-if(args.inspect!==undefined || args.last!==undefined){
-  const sid=args.inspect??args.last;
+if(args.inspect!==undefined || args.last!==undefined || args.progress!==undefined){
+  const sid=args.inspect??args.last??args.progress;
   const {db,repo}=store.connect();
   try {
     db.exec('BEGIN');
     const s=lookup(sid,{db,repo});
+    if(args.progress!==undefined){
+      const message=repo.getMessagePage(s.id,1,0).messages.at(-1);
+      const runId=s.clientLastPromptRunId;
+      const content=message?.contents?.at(-1)?.content;
+      if(!runId||message?.role!=='assistant'||message.turn_id!==runId||!content?.crossAgent||
+         message.contents.some(part=>part.turn_id!==runId))
+        throw Error('No matching external turn. Check the original session.');
+      const target=store.resolveTarget({cwd:args.cwd,project:args.project});
+      if(!s.workspace_dir||path.relative(target.cwd,s.workspace_dir))throw Error('Unexpected workspace directory');
+      const progress=store.progress(content);
+      progress.updated=Number.isSafeInteger(progress.updated)&&progress.updated>0?progress.updated:null;
+      const status=['running','complete','error','interrupted','cancelled','paused','pending','cancelling'].includes(content.status)?content.status:'unknown';
+      let desktopWorkspaceEvidence='unconfirmed';
+      try{if(require('./raccoon-handoff.cjs').workspaceReady(s,store.projects()))desktopWorkspaceEvidence='selected-workspace';}catch{}
+      db.exec('COMMIT');
+      console.log(JSON.stringify({sessionId:sid,runId,status,updated:progress.updated,progress,desktopWorkspaceEvidence,
+        desktopReplayPaused:s.clientStoragePausedRunId===runId}));
+      return;
+    }
     const list=repo.listSessions({limit:100,offset:0,chatTypes:['local_agent'],includeWaitingInput:true});
     const page=repo.getMessagePage(s.id,2,0);
     const position=list.sessions.findIndex(x=>x.id===s.id);
@@ -126,6 +145,8 @@ if(args.inspect!==undefined || args.last!==undefined){
     const run=s.clientLastPromptRunId;
     const live=last?.role==='assistant'?last.contents.at(-1)?.content:null;
     db.exec('COMMIT');
+    if(live&&(!run||last.turn_id!==run||last.contents.at(-1)?.turn_id!==run))
+      throw Error('Current desktop response belongs to another turn');
     let answer,inputSha256;
     if(args.last!==undefined){
       store.checkHandoff(s);
@@ -309,6 +330,15 @@ function incoming(obj){
       }
       info.turn=turn;info.persisted=true;info.lastRun=turn.run;
 
+      // Publish only identifiers before sending. The parent may be waiting synchronously.
+      const receiptId=process.env.CROSS_AGENT_RECEIPT_ID;
+      if(!args.acp&&receiptId&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(receiptId)){
+        try{
+          const file=path.join(require('node:os').homedir(),'AppData','Local','Cross-Agent','oss-raccoon','receipts',receiptId.toLowerCase()+'.json');
+          if(JSON.parse(fs.readFileSync(file,'utf8')).status==='reserved')
+            fs.writeFileSync(file+'.turn',JSON.stringify({sessionId:info.sid,runId:turn.run}),{flag:'wx',mode:0o600});
+        }catch{console.error('Progress link unavailable. Inspect the native session. Do not resend.')}
+      }
       if(!args.acp)console.error(JSON.stringify({event:'dispatch',sessionId:info.sid,desktopId:info.id,
         runId:turn.run,model:info.binding.model}));
     }

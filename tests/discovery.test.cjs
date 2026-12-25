@@ -31,6 +31,7 @@ test('read-only probe separates direct support from installed, running and CLI-o
   f.data.workbuddy.running=true;
   const r=discover();
   assert.equal(f.calls.length,1);
+  assert.equal(f.calls[0][2].timeout,15000);
   const [exe,args,opts]=f.calls[0];
   assert.ok(exe.endsWith('WindowsPowerShell\\v1.0\\powershell.exe'));
   assert.deepEqual(args.slice(0,3),['-NoProfile','-NonInteractive','-Command']);

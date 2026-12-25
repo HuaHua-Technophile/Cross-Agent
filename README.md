@@ -91,7 +91,7 @@ $job | ConvertTo-Json -Compress | cross-agent send workbuddy --live
 @{cwd=$dir;sessionId=$first.sessionId} | ConvertTo-Json -Compress | cross-agent last workbuddy
 ```
 
-小浣熊长任务可用 `cross-agent progress raccoon` 查询。输入包含 sessionId 和目录的 JSON，可用 after 锁定当前轮次。比较更新时间和工具计数，避免因侧栏提示“中断”而重复派单。原生桌面的恢复提示可能与外部 ACP 执行状态不同。[进度与权限说明](packages/raccoon/README.md#long-running-sessions)
+小浣熊长任务可用 `cross-agent progress raccoon` 查询。在另一个进程中传入目录和 sessionId，新版派单也可用 requestId 查询。可用 after 锁定当前轮次。比较更新时间和工具计数，避免因侧栏提示“中断”而重复派单。原生桌面的恢复提示可能与外部 ACP 执行状态不同。[进度与权限说明](packages/raccoon/README.md#long-running-sessions)
 
 ## 🔌 可选集成
 

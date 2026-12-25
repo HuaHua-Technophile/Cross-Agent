@@ -147,6 +147,12 @@ test('Early sidebar visibility, progress, isolation and single-session exclusion
   assert.equal(partial.partial,'part');
   assert.equal(partial.tools[0].kind,'read');
   assert.equal(partial.progress.running,1);
+  const brief=read('--progress',info.sid,'--cwd',info.cwd);
+  assert.equal(brief.runId,turn.run);
+  assert.equal(brief.progress.running,1);
+  assert.equal(brief.partial,undefined);
+  assert.equal(brief.tools,undefined);
+  assert.notEqual(run('--progress',info.sid,'--cwd',path.dirname(info.cwd)).status,0);
   assert.equal(partial.desktopWorkspaceEvidence,'unconfirmed');
   assert.notEqual(run('--last',info.sid).status,0);
   fixture.checkpoint(b.info,b.turn,'cancelled');

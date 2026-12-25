@@ -2,9 +2,16 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),os=require('node:os');
 const {spawnSync}=require('node:child_process');
-function invoke(args,input=''){
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+function receiptFile(id){
+  if(typeof id!=='string'||!uuid.test(id))throw Error('Invalid request ID');
+  return path.join(os.homedir(),'AppData','Local','Cross-Agent','oss-raccoon','receipts',id.toLowerCase()+'.json');
+}
+function invoke(args,input='',requestId){
+  const env=require('./environment.cjs')();
+  if(requestId)env.CROSS_AGENT_RECEIPT_ID=requestId;
   const r=spawnSync(process.execPath,[path.join(__dirname,'raccoon.cjs'),...args],{
-    input,encoding:'utf8',env:require('./environment.cjs')(),windowsHide:true,timeout:args.includes('--ask')?630000:180000,maxBuffer:8*1024*1024});
+    input,encoding:'utf8',env,windowsHide:true,timeout:args.includes('--ask')?630000:180000,maxBuffer:8*1024*1024});
   // Exit 2 still carries the completed turn. Save its receipt before rejecting.
   if(r.status===2&&args.includes('--ask')){
     const failed=JSON.parse(r.stdout);
@@ -31,18 +38,39 @@ function run(action,q={},live=false){
   const ref=q.cwd?['--cwd',q.cwd]:['--project',q.project];
 
   if(action==='last'||action==='progress'){
+    if(action==='progress'&&q.requestId!==undefined){
+      const file=receiptFile(q.requestId);
+      let binding;
+      try{
+        const record=JSON.parse(fs.readFileSync(file,'utf8'));
+        binding=record.status==='reserved'?JSON.parse(fs.readFileSync(file+'.turn','utf8')):record;
+      }catch{throw Error('Request link not available. Inspect the original session. Do not resubmit.')}
+      if(!uuid.test(binding.sessionId)||!uuid.test(binding.runId)||
+        q.sessionId!==undefined&&q.sessionId!==binding.sessionId||q.after!==undefined&&q.after!==binding.runId)
+        throw Error('Request does not match this turn.');
+      q={...q,sessionId:binding.sessionId,after:binding.runId};
+    }
     if(typeof q.sessionId!=='string'||!q.sessionId)throw Error('Missing sessionId');
-    if(action==='progress'&&!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(q.sessionId))throw Error('Invalid session ID');
-    const row=invoke([action==='last'?'--last':'--inspect',q.sessionId]);
+    if(action==='progress'){
+      if(!uuid.test(q.sessionId))throw Error('Invalid session ID');
+      const row=invoke(['--progress',q.sessionId,...ref]);
+      if(row.sessionId!==q.sessionId||!uuid.test(row.runId)||q.after&&q.after!==row.runId)
+        throw Error('Unexpected session or turn. Do not resubmit.');
+      const number=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+      const from=(v,values)=>values.includes(v)?v:'unknown';
+      const p=row.progress||{},tool=p.lastTool;
+      const progress={source:'external-acp',owner:from(p.owner,['alive','gone','finished']),
+        ...Object.fromEntries(['total','completed','failed','cancelled','running','unknown'].map(k=>[k,number(p[k])])),
+        lastTool:tool?{kind:from(tool.kind,['read','edit','delete','move','search','execute','think','fetch','switch_mode','other']),
+          status:from(tool.status,['completed','failed','cancelled','running'])}:null};
+      return {sessionId:q.sessionId,runId:row.runId,updated:number(row.updated),progress,
+        status:from(row.status,['running','complete','error','interrupted','cancelled','paused','pending','cancelling']),
+        desktopReplayPaused:row.desktopReplayPaused===true,
+        desktopWorkspaceEvidence:row.desktopWorkspaceEvidence==='selected-workspace'?'selected-workspace':'unconfirmed'};
+    }
+    const row=invoke(['--last',q.sessionId]);
     const target=invoke(['--resolve',...ref,'--model',row.model]);
     if(path.relative(row.workspace,target.cwd))throw Error('Session does not belong to the requested directory');
-    if(action==='progress'){
-      if(row.sessionId!==q.sessionId||!row.runId||q.after&&q.after!==row.runId)
-        throw Error('Unexpected session or turn. Do not resubmit.');
-      // No business text, paths, tool arguments or output in a progress poll.
-      const {sessionId,runId,status,updated,progress,desktopWorkspaceEvidence,desktopReplayPaused,modelCheck}=row;
-      return {sessionId,runId,status,updated,progress,desktopWorkspaceEvidence,desktopReplayPaused,modelCheck};
-    }
     return row;
   }
   const data=catalog();
@@ -60,7 +88,7 @@ function run(action,q={},live=false){
   const record=path.join(dir,q.requestId.toLowerCase()+'.json');
   fs.writeFileSync(record,JSON.stringify({status:'reserved'}),{flag:'wx',mode:0o600});
   const args=['--cwd',target.cwd,...flags(choice),'--timeout','600','--ask','-',...(q.sessionId?['--resume',q.sessionId,'--after',q.after]:['--title',q.title])];
-  const reply=invoke(args,q.task);
+  const reply=invoke(args,q.task,q.requestId);
   const receipt={sessionId:reply.sessionId,desktopId:reply.desktopId,runId:reply.runId};
   fs.writeFileSync(record,JSON.stringify(receipt));
   if(reply.failedCheck)throw Error('Model or runtime settings mismatch. Do not retry. Inspect '+reply.sessionId);

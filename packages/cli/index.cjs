@@ -50,7 +50,7 @@ function execute(action,name,q={},live=false){
   if(action!=='configure'&&Object.hasOwn(q,'confirmed'))throw Error('Use a separate configure action');
   if(action==='send'&&(!live||!q.task||q.task.length>12000||!q.requestId||!!q.after!==!!q.sessionId||
       (q.sessionId?!!q.title:!q.title||q.title.length>64)))throw Error('Require --live, requestId, task and either title or sessionId + after');
-  if(action==='progress'&&(name!=='raccoon'||Object.keys(q).some(k=>!['sessionId','after','cwd','project'].includes(k))))
+  if(action==='progress'&&(name!=='raccoon'||Object.keys(q).some(k=>!['sessionId','requestId','after','cwd','project'].includes(k))))
     throw Error('Progress accepts a Raccoon session, optional current run ID and directory.');
   const adapter=load(name);
   if(action==='send'){
@@ -76,7 +76,7 @@ function server({live=false,cwd}={}){
   if(live){
     tools.push({...tools[0],name:'cross_agent_wake',description:'Wake one authorized native desktop product. Never sends a task.'});
     tools.push({name:'cross_agent_progress',description:'Read current Raccoon turn metadata without restarting or resending. Optional after pins the current run.',
-      inputSchema:{type:'object',properties:{agent:{type:'string',const:'raccoon'},sessionId:{type:'string'},after:{type:'string'}},required:['agent','sessionId'],additionalProperties:false}});
+      inputSchema:{type:'object',properties:{agent:{type:'string',const:'raccoon'},sessionId:{type:'string'},requestId:{type:'string'},after:{type:'string'}},required:['agent'],anyOf:[{required:['sessionId']},{required:['requestId']}],additionalProperties:false}});
     tools.push({name:'cross_agent_configure',description:'Save defaults only after user confirms model, thinking level and context length. Read cross_agent_models first. Never sends a prompt.',
       inputSchema:{type:'object',additionalProperties:false,properties:{...properties,model:{type:'string'},thinking:{type:'string'},contextWindow:{type:'integer',minimum:1},confirmed:{type:'boolean',const:true}},required:['agent','model','confirmed']}});
     const extra=Object.fromEntries(['task','title','sessionId','after','requestId','model'].map(k=>[k,{type:'string'}]));

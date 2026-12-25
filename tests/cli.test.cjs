@@ -81,10 +81,10 @@ test('progress is read-only, bound to the expected turn and omits business data'
   const cwd=fs.realpathSync.native(__dirname);
   const sessionId=require('node:crypto').randomUUID(),runId=require('node:crypto').randomUUID();
   const row={sessionId,runId,status:'running',partial:'private',workspace:cwd,model:'sample',tools:['private'],
-    progress:{total:4,owner:'alive'},desktopReplayPaused:true,desktopWorkspaceEvidence:'selected-workspace'};
+    updated:{note:'private'},progress:{total:4,owner:'alive',lastTool:{path:'private',kind:'read'}},desktopReplayPaused:true,desktopWorkspaceEvidence:'selected-workspace'};
   t.mock.method(cp,'spawnSync',(_bin,args)=>{
-    assert.ok(args.includes('--inspect')||args.includes('--resolve'));
-    return {status:0,stdout:JSON.stringify(args.includes('--inspect')?row:{cwd})};
+    assert.ok(args.includes('--progress')&&args.includes('--cwd')&&args.includes(cwd));
+    return {status:0,stdout:JSON.stringify(row)};
   });
   const check=()=>execute('progress','raccoon',{cwd,sessionId,after:runId});
   assert.equal(check().desktopReplayPaused,true);
@@ -92,5 +92,32 @@ test('progress is read-only, bound to the expected turn and omits business data'
   const rpcResult=rpc(server({live:true,cwd}),'tools/call',{name:'cross_agent_progress',arguments:{agent:'raccoon',sessionId}});
   assert.equal(JSON.parse(rpcResult.result.content[0].text).progress.total,4);
   row.runId='another';assert.throws(check,/Unexpected session/);
-  row.workspace=require('node:path').dirname(cwd);assert.throws(check,/directory/);
+
+});
+test('a pending request resolves its own turn and cannot select a different one',t=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=require('node:child_process');
+  const tmp=fs.mkdtempDisposableSync(path.join(os.tmpdir(),'progress-receipt-'));
+  t.after(()=>tmp.remove());
+  const id=require('node:crypto').randomUUID;
+  const requestId=id(),sessionId=id(),runId=id();
+  const root=fs.realpathSync.native(tmp.path);
+  const folder=path.join(root,'AppData','Local','Cross-Agent','oss-raccoon','receipts');
+  fs.mkdirSync(folder,{recursive:true});
+  const file=path.join(folder,requestId+'.json');
+  fs.writeFileSync(file,JSON.stringify({status:'reserved'}));
+  t.mock.method(os,'homedir',()=>root);
+  const key=require.resolve('../packages/raccoon/index.cjs');
+  delete require.cache[key];t.after(()=>{delete require.cache[key]});
+  t.mock.method(cp,'spawnSync',(_exe,args)=>{
+    assert.equal(args[1],'--progress');
+    assert.equal(args[2],sessionId);
+    return {status:0,stdout:JSON.stringify({sessionId,runId,status:'running',progress:{total:3}})};
+  });
+  const query={cwd:root,requestId};
+  assert.throws(()=>execute('progress','raccoon',query));
+  fs.writeFileSync(file+'.turn',JSON.stringify({sessionId,runId}));
+  assert.equal(execute('progress','raccoon',query).runId,runId);
+  assert.throws(()=>execute('progress','raccoon',{...query,sessionId:id()}));
+  fs.writeFileSync(file,JSON.stringify({sessionId,runId:id()}));
+  assert.throws(()=>execute('progress','raccoon',query),/Unexpected session/);
 });

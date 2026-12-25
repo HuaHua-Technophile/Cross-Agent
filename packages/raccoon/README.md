@@ -19,7 +19,7 @@ New sessions and continuations pass the thinking switch and level during ACP ini
 
 ## Long-running sessions
 
-`cross-agent progress raccoon` reads a snapshot without dispatching. Supply JSON with the authorized cwd or project, sessionId and optional after (expected run ID). The compact receipt omits message text, paths and raw arguments. In live MCP mode use `cross_agent_progress` with the permitted directory already bound.
+`cross-agent progress raccoon` reads a snapshot without dispatching. Supply JSON with the authorized cwd or project and either a sessionId or a new Cross-Agent requestId. Optional after pins the run ID. Use a second process while send blocks. A missing link is not permission to resend. The compact receipt omits message text, paths and raw arguments. In live MCP mode use `cross_agent_progress` with the permitted directory already bound.
 
 Compare tool counts and update times across samples. The owner check only tests whether the stored PID exists. A stale PID, a busy writer or a single status alone cannot prove progress. Failed tool attempts do not imply a failed turn. The desktop can classify a running external ACP turn as interrupted when its own host is idle. desktopReplayPaused reflects a persisted client flag. Do not resume, delete locks or reissue work on this evidence alone.
 
