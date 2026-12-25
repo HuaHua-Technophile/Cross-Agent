@@ -359,12 +359,9 @@ function receive(obj){
       if(chunk && typeof u.content.text!=='string')return fail('Invalid native text chunk');
       if(chunk)t.output+=u.content.text;
       const tool=['tool_call','tool_call_update'].includes(u.sessionUpdate)&&u.toolCallId;
-      if(tool && (u.kind || u.status || u.locations?.length)){
-        let entry=t.tools.find(x=>x.id===u.toolCallId);
-        if(!entry){entry={id:u.toolCallId};t.tools.push(entry)}
-        if(u.kind)entry.kind=u.kind;
-        if(u.status)entry.status=u.status;
-        if(Array.isArray(u.locations))entry.files=u.locations.map(x=>store.workspaceFile(info.cwd,x?.path)).filter(Boolean).slice(0,16);
+      if(tool){
+        const entry=require('./raccoon-timeline.cjs').capture(t,u);
+        if(entry&&Array.isArray(u.locations))entry.files=u.locations.map(x=>store.workspaceFile(info.cwd,x?.path)).filter(Boolean).slice(0,16);
       }
       if(tool||chunk){
         // A terminal tool update can arrive milliseconds after its start.

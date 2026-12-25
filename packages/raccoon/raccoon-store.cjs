@@ -190,23 +190,13 @@ module.exports.progress=progress;
 
 function responseBody(turn,status,now){
   const crossAgent={thinking:turn.thinking,owner:process.pid,tools:turn.tools||[],updated:now};
-  const stages=[];
-  // Bound the native renderer's work. Keep all metadata in the receipt but
-  // never mirror raw inputs, shell commands, outputs or paths into the UI.
-  for(const tool of crossAgent.tools.slice(-80)){
-    const state=toolState(tool,status==='running');
-    if(state.status==='unknown'||typeof tool.id!=='string'||!tool.id||tool.id.length>512)continue;
-    stages.push({type:'local_agent_tool_call',content:{type:'tool_call',toolCallId:tool.id,
-      toolName:state.kind,kind:state.kind,status:state.status==='failed'?'error':state.status}});
-  }
-  if(crossAgent.tools.length||status!=='complete'){
-    const p=progress({status,crossAgent});
-    const latest='Cross-Agent ACP · '+status+' · '+new Date(now).toISOString()+
-      ' · tools '+p.total+' / completed '+p.completed+' / failed '+p.failed+' / cancelled '+p.cancelled+
-      ' / running '+p.running+' / unknown '+p.unknown;
-    stages.push({type:'local_agent_progress',content:{type:'progress',latest,messages:[latest]}});
-  }
-  if(turn.output)stages.push({type:'generate',content:turn.output});
+  const timeline=require('./raccoon-timeline.cjs');
+  const p=progress({status,crossAgent});
+  const summary=crossAgent.tools.length||status!=='complete'?
+    'Cross-Agent ACP · '+status+' · '+new Date(now).toISOString()+
+    ' · tools '+p.total+' / completed '+p.completed+' / failed '+p.failed+' / cancelled '+p.cancelled+
+    ' / running '+p.running+' / unknown '+p.unknown:null;
+  const stages=timeline.render(turn.output||'',turn.timeline||crossAgent.tools,status,summary);
   return {status,timestamp:now,startedAt:turn.start,durationMs:now-turn.start,stages,crossAgent};
 }
 function current(repo,id){
@@ -241,7 +231,7 @@ function checkWorkspace(s,entries){
 function continuationSeed(repo,s) {
   if(!s?.clientBinding?.continuationSupported)return;
   const page=repo.getMessagePage(s.id,12,0);
-  const messages=history(page);
+  const messages=history(require('./raccoon-timeline.cjs').seedPage(page));
   if(messages.at(-1)?.replyPending)throw Error('Desktop reply pending');
   const seed=continuation.buildLocalAgentSessionContinuation({
     productSessionId:logId(s.clientBinding.acpSessionId||s.id),messages
@@ -287,6 +277,12 @@ function beginTurn(info, turn, file=database) {
   } finally {db.close();}
 }
 function checkpoint(info,turn,status='running',file=database) {
+  if(status==='complete'&&turn.tools?.length){
+    // A verified log adds native tool names and durations. If unavailable, use
+    // real-time ACP offsets. Never replace the caller's text with log contents.
+    try{turn.timeline=require('./raccoon-timeline.cjs').replay(agentHome,{
+      sid:info.sid,run:turn.run,tools:turn.tools,output:turn.output})}catch{delete turn.timeline}
+  }
   const {db,repo}=connect(file,false);
   try{
     return repo.transaction(()=>{

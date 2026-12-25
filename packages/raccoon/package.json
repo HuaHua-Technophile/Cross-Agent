@@ -29,7 +29,9 @@
     "raccoon-evidence.cjs",
     "raccoon.cjs",
     "selection.cjs",
-    "environment.cjs"
+    "environment.cjs",
+    "raccoon-timeline.cjs",
+    "raccoon-history.cjs"
   ],
   "repository": {
     "type": "git",

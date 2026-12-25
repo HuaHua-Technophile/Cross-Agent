@@ -181,8 +181,8 @@ test('External ACP progress uses native stages without altering generated text o
     assert.equal(pending.status,'running');
     assert.equal(p.owner,'alive');
     assert.deepEqual([p.total,p.completed,p.failed,p.running],[84,82,1,1]);
-    assert.equal(pending.stages.filter(x=>x.type==='local_agent_tool_call').length,80);
-    assert.deepEqual(pending.stages.at(-3).content,{type:'tool_call',toolCallId:'working',toolName:'execute',kind:'execute',status:'running'});
+    assert.equal(pending.stages.filter(x=>x.type==='local_agent_tool_call').length,84);
+    assert.deepEqual(pending.stages.at(-3).content,{type:'tool_call',toolCallId:'working',toolName:'execute',kind:'execute',status:'running',title:'第 84 次 · 执行 · 执行中'});
     assert.equal(pending.stages.at(-4).content.status,'error');
     assert.equal(pending.stages.at(-2).type,'local_agent_progress');
     assert.ok(!JSON.stringify(pending.stages).includes('redacted-example'));
@@ -403,4 +403,47 @@ test('Execution summary matches a completed turn across native logs and never re
   assert.equal(fixture.evidence(sid,run,model,{contextWindow:512}).runtimeSettingsCheck,'mismatch');
   fs.writeFileSync(log,lines.slice(0,-1).join('\n'));
   assert.equal(fixture.evidence(sid,run,model).runtimeEvidence.status,'unverified');
+});
+test('completed history repair is exact, reversible and refuses changed rows',()=>{
+  const h=require('./raccoon-history.cjs');
+  const {info,turn}=newTurnFixture();
+  info.meta={capabilities:{session_continuation_versions:[1]}};
+  turn.output='before\n  after';
+  turn.tools=[{id:'demo',kind:'read',status:'completed'}];
+  fixture.saveTurn(info,turn);
+  const log=path.join(fixture.agentHome,'log','sessions',info.sid+'.jsonl');
+  fs.mkdirSync(path.dirname(log),{recursive:true});
+  const write=(event,data)=>JSON.stringify({session_id:info.sid,acp_session_id:info.sid,turn_id:turn.run,
+    event,data,llm_call_id:'main',tool_call_id:'demo'});
+  fs.writeFileSync(log,[write('turn.input',{}),write('llm.request',{call_kind:''}),
+    write('llm.response',{content:'before\n',thinking:'hidden'}),
+    write('tool.request',{user_visible:true,tool_name:'read_file',arguments:'hidden'}),
+    write('tool.response',{success:true,user_visible:true,duration_ms:10,content:'hidden'}),
+    write('turn.output',{content:'  after'}),write('turn.end',{stop_reason:'end_turn'})].join('\n'));
+  const targets=[{sid:info.sid,runs:[turn.run],cwd:info.cwd}];
+  const changes=h.plan(targets);
+  assert.ok(changes[0].edits[0].counts.changed);
+  const old=changes[0].messages[1].payload_json;
+  const b=path.join(sandbox,'display.json');
+  h.backup(changes,b);
+  assert.throws(()=>h.backup(changes,b));
+  h.commit(changes,fixture.database);
+  const after=h.plan(targets);
+  assert.equal(after[0].edits[0].counts.changed,false);
+  assert.deepEqual(after[0].edits[0].prior.map(x=>x.type),['generate','local_agent_tool_call','local_agent_progress','generate']);
+  assert.ok(!after[0].edits[0].next.includes('hidden'));
+  assert.throws(()=>h.commit(changes,fixture.database));
+  fs.renameSync(log,log+'.archived');
+  assert.throws(()=>h.plan(targets));
+  const undo=h.reverse(h.plan(targets,fixture.database,{undo:true}),b);
+  h.commit(undo,fixture.database);
+  fs.renameSync(log+'.archived',log);
+  assert.equal(h.plan(targets)[0].messages[1].payload_json,old);
+  h.commit(changes,fixture.database);
+  info.persisted=true;info.lastRun=turn.run;
+  const next=newTurnFixture().turn;
+  const {seed}=fixture.beginTurn(info,next);
+  assert.equal(seed.messages.at(-1).content,turn.output);
+  assert.throws(()=>h.plan(targets));
+  fixture.checkpoint(info,next,'cancelled');
 });

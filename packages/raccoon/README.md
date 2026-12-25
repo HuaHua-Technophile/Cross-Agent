@@ -23,4 +23,16 @@ New sessions and continuations pass the thinking switch and level during ACP ini
 
 Compare tool counts and update times across samples. The owner check only tests whether the stored PID exists. A stale PID, a busy writer or a single status alone cannot prove progress. Failed tool attempts do not imply a failed turn. The desktop can classify a running external ACP turn as interrupted when its own host is idle. desktopReplayPaused reflects a persisted client flag. Do not resume, delete locks or reissue work on this evidence alone.
 
-New turns save a bounded set of native tool stages and a progress summary when available. Existing processes do not hot-reload the writer. Desktop refresh and recovery still depend on the client. desktopWorkspaceEvidence reports a selected workspace only when the corresponding local checks pass. An absolute path alone grants no desktop permissions.
+New turns save text and tools in arrival order, including calls beyond the previous 80-item limit. Consecutive tools are grouped and collapsed by the client. Expand the group to see per-call metadata. Existing processes do not hot-reload the writer. Desktop refresh and recovery still depend on the client. desktopWorkspaceEvidence reports a selected workspace only when the corresponding local checks pass. An absolute path alone grants no desktop permissions.
+
+## Ordered desktop history
+
+Every first-seen ACP tool call records its position in the public reply. Updates reuse the original position. At completion, a matching native log can supply tool names and timings. Reconstruction requires exact text, session and turn IDs, matching visible tool IDs in order, and complete results. A missing, oversized (over 64 MiB) or inconsistent log leaves the live ACP order intact. Reasoning, shell arguments, raw output and file contents are excluded from the new cards. The adapter reassembles the original text before continuation.
+
+### Repair of older completed conversations
+
+The separate maintenance entry `node raccoon-history.cjs --check` reads a JSON object from stdin. Its `targets` array contains one object per selected session with `sid` (ACP session ID), `cwd` (absolute directory) and `runs` (all original run IDs in order). Only complete Cross-Agent user/assistant pairs are supported. It refuses ambiguous history, an active writer, pending edits, unmatched tools and uncertain text. Never use it to force a suspended task to resume.
+
+Check counts against an isolated copy before changing a live database. Only after explicit authorization for those exact records, provide an absolute, unused `backupFile` ending in .json and choose `--apply`. This backs up the original display stages, verifies the backup, and replaces only the selected assistant stages using a single guarded transaction. **The backup contains private conversation text.** Store it outside the repository and never attach it to issues. Keep a separate normal backup of your desktop profile.
+
+For reversal, pass the same targets and trusted original backup using `--rollback`. This checks the current rows against the saved digests and does not require the execution logs. Subsequent messages or edits can prevent rollback. Neither mode sends a prompt or changes permissions. An open client may keep its own cached view until the conversation is reopened.
