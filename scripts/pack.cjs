@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const {audit,staged}=require('./privacy.cjs');
 staged();
-const out=path.resolve('dist');
+const out=path.resolve(process.env.CROSS_AGENT_PACK_DIR||'dist');
 fs.mkdirSync(out,{recursive:true});
 const pnpm=process.env.npm_execpath||'pnpm';
 for(const name of ['cli','workbuddy','raccoon']){
