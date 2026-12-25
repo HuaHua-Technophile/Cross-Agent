@@ -50,3 +50,11 @@ This opt-in path uses the installed 1.3.7 renderer's private controller to creat
 5. After completion use `cross-agent-raccoon-native --finish`. Check the watchdog's restoration result. The ticket expires after 60–900 seconds. If the client is busy or cannot be verified idle, the listener can remain open until safe shutdown. Keep monitoring it. Use this route for short interactive work.
 
 A receipt includes the desktop and run IDs, answer, local settings, running sample count and whether two positive text lengths increased during execution. These samples describe controller state. They do not verify pixels, server-side inference settings or output quality. Fast turns can finish between samples. Losing selection, a timeout or a missing acknowledgement leaves the outcome uncertain. Inspect the original conversation and never automatically resend or fall back to ACP.
+
+## Ordinary startup and ACP cancellation
+
+With Raccoon 1.3.7 already running, ACP and OpenAgents can use the bundled Box Agent without restarting the desktop or opening a debug port. Receipts identify this path with `executionSource=external-acp` and `nativeDesktopOwned=false`. It shares saved history. The desktop may show a stale conversation or offer to resume a task that is still running. Consult the original run before taking any action.
+
+The packaged send adapter allows 7,200 seconds for a turn. The direct CLI retains its own timeout. The host or group scheduler can impose a shorter deadline. Use `cross_agent_progress` on the same live MCP connection with the original request ID. ACP updates include a turn ID. Activity, output and usage markers are excluded from tool totals. Tools without a status stay unknown until the agent reports one.
+
+Send ACP `session/cancel` as a notification with the active session ID. Include `_meta.turnId` from the current update to reject stale cancellations. Wait for the original prompt's stop reason. A cancelled turn can contain failed tools. A disconnected transport may still leave partial files. The adapter requests cancellation on disconnect and waits up to ten seconds for confirmation before marking an unresolved turn interrupted. Check the saved status and output files before deciding whether to continue.

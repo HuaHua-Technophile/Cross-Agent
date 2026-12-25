@@ -64,10 +64,11 @@ function execute(action,name,q={},live=false){
   }
   return adapter.run(action,q,live);
 }
-function server({live=false,cwd}={}){
+function server({live=false,cwd,identity}={}){
   const root=cwd&&fs.realpathSync.native(cwd);
   if(live&&(!cwd||!path.isAbsolute(cwd)||!fs.statSync(root).isDirectory()))throw Error('Live MCP requires one absolute --allow-dir');
   const allowed=live?fs.statSync(root,{bigint:true}):null;
+  if(identity&&(root!==cwd||allowed.dev!==identity.dev||allowed.ino!==identity.ino))throw Error('Directory changed');
   const properties={agent:{type:'string',enum:products}};
   const tools=[{name:'cross_agent_doctor',description:'Check desktop compatibility. No dispatch.',inputSchema:{type:'object',properties,required:['agent'],additionalProperties:false}}];
   tools.push({...tools[0],name:'cross_agent_models',description:'List native model options, thinking levels, context windows in tokens and saved preferences. May wake the extension, never sends a prompt.'});
@@ -81,7 +82,7 @@ function server({live=false,cwd}={}){
       inputSchema:{type:'object',additionalProperties:false,properties:{...properties,model:{type:'string'},thinking:{type:'string'},contextWindow:{type:'integer',minimum:1},confirmed:{type:'boolean',const:true}},required:['agent','model','confirmed']}});
     const extra=Object.fromEntries(['task','title','sessionId','after','requestId','model'].map(k=>[k,{type:'string'}]));
     Object.assign(extra,{thinking:{type:'string'},contextWindow:{type:'integer',minimum:1},remember:{type:'boolean',description:'Only true if user explicitly wants to remember these settings for this product.'}});
-    tools.push({name:'cross_agent_send',description:'Run one authorized native desktop task in the configured directory. May spend credits. Query cross_agent_models first. Use a title for new sessions or sessionId and after to reuse the exact prior settings. Never retry with a new requestId automatically.',
+    tools.push({name:'cross_agent_send',description:'Run one authorized desktop adapter task in the configured directory. May spend credits. Query cross_agent_models first. Use a title for new sessions or sessionId and after to reuse the exact prior settings. Never retry with a new requestId automatically.',
       inputSchema:{type:'object',properties:{...properties,...extra},required:['agent','requestId','task'],additionalProperties:false}});
   }
   return function handle(msg){
@@ -165,9 +166,40 @@ function main(argv){
   }
   if(action==='mcp'){
     if(argv.length!==1&&!(argv.length===4&&agent==='--live'&&flag==='--allow-dir'))throw Error('Invalid MCP arguments');
-    const handle=server({live:agent==='--live',cwd:argv[3]});
+    const live=agent==='--live';
+    if(live&&!path.isAbsolute(argv[3]))throw Error('Expected absolute directory');
+    const cwd=live?fs.realpathSync.native(argv[3]):undefined;
+    const allowed=live?fs.statSync(cwd,{bigint:true}):null;
+    const handle=server({live,cwd,identity:allowed});
+    let busy=false;
     createInterface({input:process.stdin}).on('line',line=>{
-      try{const result=handle(JSON.parse(line));if(result)console.log(JSON.stringify(result))}
+      try{
+        const msg=JSON.parse(line);
+        const tool=msg?.method==='tools/call'&&msg.params?.name;
+        if(live&&msg?.jsonrpc==='2.0'&&Object.hasOwn(msg,'id')&&tool){
+          if(busy&&['cross_agent_send','cross_agent_configure','cross_agent_wake'].includes(tool)){
+            console.log(JSON.stringify({jsonrpc:'2.0',id:msg.id,error:{code:-32000,message:'Dispatch in progress'}}));
+            return;
+          }
+          // Keep the MCP reader available for progress and ping while the adapter blocks.
+          if(tool==='cross_agent_send'&&msg.params.arguments?.agent==='raccoon'){
+            const {Worker}=require('node:worker_threads');
+            const worker=new Worker(__filename,{workerData:{msg,cwd,dev:allowed.dev,ino:allowed.ino}});
+            busy=true;
+            const finish=result=>{
+              if(!busy)return;
+              busy=false;
+              console.log(JSON.stringify(result||{jsonrpc:'2.0',id:msg.id,error:{code:-32603,message:'Dispatch unconfirmed. Inspect the original request.'}}));
+            };
+            let response;
+            worker.once('message',value=>{response=value});
+            worker.once('error',()=>{response=undefined});
+            worker.once('exit',code=>finish(code===0?response:undefined));
+            return;
+          }
+        }
+        const result=handle(msg);if(result)console.log(JSON.stringify(result));
+      }
       catch{console.log(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Invalid JSON'}}))}
     });
     return;
@@ -177,5 +209,13 @@ function main(argv){
   const data=['configure','resolve','send','last','progress'].includes(action)?input():{};
   console.log(JSON.stringify(execute(action,agent,data,flag==='--live')));
 }
-if(require.main===module)try{main(process.argv.slice(2))}catch(e){console.error(e.message);process.exitCode=1}
+if(require.main===module)try{
+  const {isMainThread,parentPort,workerData}=require('node:worker_threads');
+  if(isMainThread)main(process.argv.slice(2));
+  else{
+    const {msg,cwd,dev,ino}=workerData;
+    const handle=server({live:true,cwd,identity:{dev,ino}});
+    parentPort.postMessage(handle(msg));
+  }
+}catch(e){console.error(e.message);process.exitCode=1}
 module.exports={execute,server};

@@ -91,12 +91,16 @@ if (!(Test-CrossAgentClient)) {
   return pending;
 }
 
+// Allow a two-hour Raccoon turn plus process teardown, wake and five
+// read-only subprocesses (catalog, last, resolve twice, final readback).
+const raccoonSendTimeoutMs=(7200+1200)*1000;
 function createDesktop({cwd,cli}) {
   requireState([cwd,cli].every(p=>text(p) && path.isAbsolute(p) &&
     (process.platform!=='win32'||/^[a-z]:[\\/]/i.test(p))),'Absolute local paths required.');
   const cliDir = path.dirname(cli), inFlight = new Set();
   const invoke = (action,name,input) => json(process.execPath,
-    [cli,action,name,...(action==='send'?['--live']:[])],cliDir,action==='send'?850000:100000,
+    [cli,action,name,...(action==='send'?['--live']:[])],cliDir,
+    action==='send'?(name==='raccoon'?raccoonSendTimeoutMs:850000):100000,
     input ? JSON.stringify(input) : '');
   async function ready(name) {
     requireState(supported(name),'Unknown desktop product.');
@@ -160,7 +164,7 @@ function createDesktop({cwd,cli}) {
   return {check,run};
 }
 
-module.exports = {createDesktop,wake,environment};
+module.exports = {createDesktop,wake,environment,raccoonSendTimeoutMs};
 
 if(require.main===module){
   wake(process.argv[2]).then(value=>console.log(JSON.stringify(value))).catch(()=>{process.exitCode=1});

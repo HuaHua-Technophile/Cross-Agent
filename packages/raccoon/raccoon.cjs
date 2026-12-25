@@ -134,7 +134,7 @@ if(args.inspect!==undefined || args.last!==undefined || args.progress!==undefine
       let desktopWorkspaceEvidence='unconfirmed';
       try{if(require('./raccoon-handoff.cjs').workspaceReady(s,store.projects()))desktopWorkspaceEvidence='selected-workspace';}catch{}
       db.exec('COMMIT');
-      console.log(JSON.stringify({sessionId:sid,runId,status,updated:progress.updated,progress,desktopWorkspaceEvidence,
+      console.log(JSON.stringify({desktopId:s.id,sessionId:sid,runId,status,updated:progress.updated,progress,desktopWorkspaceEvidence,
         desktopReplayPaused:s.clientStoragePausedRunId===runId}));
       return;
     }
@@ -173,7 +173,7 @@ if(args.inspect!==undefined || args.last!==undefined || args.progress!==undefine
     console.log(JSON.stringify({desktopId:s.id,title:s.title,sessionId:sid,desktopWorkspaceEvidence,
       desktopReplayPaused:Boolean(run&&run===s.clientStoragePausedRunId),model:s.clientBinding.modelBinding.model,
       workspace:s.workspace_dir,contextWindow:s.clientBinding.modelBinding.contextWindow,thinking:live?.crossAgent?.thinking??null,messages:page.paging.total,positionInFirst100:position<0?null:position+1,
-      status:live?.status,progress:store.progress(live),tools:live?.crossAgent?.tools,updated:live?.crossAgent?.updated,
+      status:live?.status,progress:store.progress(live),tools:require('./raccoon-timeline.cjs').actualTools(live?.crossAgent?.tools),updated:live?.crossAgent?.updated,
       partial:live?.status==='running'?live.stages.filter(x=>x.type==='generate').map(x=>x.content).join(''):undefined,
       ...store.evidence(sid,run,s.clientBinding.modelBinding.model,{thinking:live?.crossAgent?.thinking,contextWindow:s.clientBinding.modelBinding.contextWindow}),answer,inputSha256},null,2));
   } finally {db.close();}
@@ -191,21 +191,36 @@ const native=spawn(store.exe,[],{cwd,windowsHide:true,stdio:['pipe','pipe','pipe
 const pending=new Map(),sessions=new Map();
 const allowedMethods=new Set(['initialize','session/new','session/load','session/resume','session/close',
   'session/prompt','session/cancel','session/list']);
-const out=obj=>process.stdout.write(JSON.stringify(obj)+'\n');
+let inputClosed=false;
+const out=obj=>!inputClosed&&process.stdout.write(JSON.stringify(obj)+'\n');
 const send=obj=>native.stdin.write(JSON.stringify(obj)+'\n');
 const request=(id,method,params)=>incoming({jsonrpc:'2.0',id,method,params});
 let result,closing=false,canClose=false,ackTimer;
 function interruptAll(status){
   for(const info of sessions.values()){
     if(!info.turn)continue;
+    clearTimeout(info.turn.flushTimer);
     try{store.checkpoint(info,info.turn,status)}catch(e){console.error(e.message)}
     delete info.turn;
   }
 }
+const callbacks=require('./raccoon-callbacks.cjs').callbacks(send,out);
+let cancelTimer;
+function cancelTurn(p){
+  const info=sessions.get(p?.sessionId),turn=info?.turn;
+  if(!turn||turn.cancelRequested||[p._meta?.turnId,p._meta?.turn_id,p._meta?.runId]
+    .some(id=>id!=null&&id!==turn.run))return false;
+  turn.cancelRequested=true;
+  send({jsonrpc:'2.0',method:'session/cancel',params:{sessionId:info.sid}});
+  callbacks.finish(turn);
+  return true;
+}
 const timer=args.acp?null:setTimeout(()=>{
-  for (const [sid,info] of sessions) if(info.turn)
-    send({jsonrpc:'2.0',method:'session/cancel',params:{sessionId:sid}});
-  fail('Timed out. Check run status before retrying.');
+  for(const [sessionId] of sessions)if(cancelTurn({sessionId})){
+    cancelTimer=setTimeout(()=>fail('Timed out. Cancellation unconfirmed. Inspect the original run.'),10000);
+    return;
+  }
+  fail('Timed out before dispatch. Inspect the original session.');
 },timeout*1000);
 function close() {
   if(closing)return;
@@ -213,6 +228,7 @@ function close() {
   interruptAll('interrupted');
   clearTimeout(timer);
   clearTimeout(ackTimer);
+  clearTimeout(cancelTimer);
   native.stdin.end();
   setTimeout(()=>native.kill(),4000).unref();
 }
@@ -245,6 +261,7 @@ function reply(obj) {
   }
   if(obj.id===2)request(3,'session/prompt',{sessionId:args.resume||obj.result.sessionId,prompt:[{type:'text',text:args.ask}]});
   if(obj.id===3){
+    if(!result&&obj.result?.stopReason==='cancelled')return fail('Cancellation confirmed by Box Agent. Inspect original history.');
     if(!result)return fail('No completed text reply: '+obj.result?.stopReason);
     clearTimeout(timer);
     if(canClose){
@@ -271,12 +288,16 @@ function resumeInfo(sid,dir){
     projectRoot:s.clientBinding.workspaceInputKind==='project_workspace'?dir:null};
 }
 function incoming(obj){
-  if(closing)return;
+  if(closing||inputClosed)return;
   if(!obj||typeof obj!=='object'||Array.isArray(obj))
     return reply({jsonrpc:'2.0',id:null,error:{code:-32600,message:'Invalid ACP request'}});
   try {
     const {method,id,params:p}=obj;
-    if(method===undefined)return send(obj);
+    if(method===undefined)return callbacks.respond(obj);
+    if(method==='session/cancel'){
+      if(id!=null)return reply({jsonrpc:'2.0',id,error:{code:-32600,message:'Cancellation must be a notification'}});
+      cancelTurn(p);return;
+    }
     if(!allowedMethods.has(method)){
       if(id==null)return;
       return reply({jsonrpc:'2.0',id,error:{code:-32601,message:'Unsupported ACP method. Desktop model and permissions are fixed for this session.'}});
@@ -349,12 +370,16 @@ function incoming(obj){
 function receive(obj){
   if(closing)return;
   if(!obj||typeof obj!=='object'||Array.isArray(obj))return fail('Invalid native ACP frame');
+  if(args.acp&&obj.method&&obj.id!=null)return callbacks.receive(obj,sessions.get(obj.params?.sessionId)?.turn);
   if(obj.method==='session/update'){
     const p=obj.params,u=p?.update,info=sessions.get(p?.sessionId),t=info?.turn;
+    if(['tool_call','tool_call_update'].includes(u?.sessionUpdate)&&
+       require('./raccoon-timeline.cjs').telemetry(u.toolCallId))return;
     if(t && u){
       // Replay and late frames carrying an explicit foreign run must not enter this answer.
-      if([p._meta?.turnId,p._meta?.turn_id,u._meta?.turnId,u._meta?.turn_id]
+      if([p._meta?.turnId,p._meta?.turn_id,p._meta?.runId,u._meta?.turnId,u._meta?.turn_id,u._meta?.runId]
         .some(id=>id!=null && id!==t.run))return;
+      if(args.acp)p._meta={...p._meta,turnId:t.run,desktopId:info.id,executionSource:'external-acp',nativeDesktopOwned:false};
       const chunk=u.sessionUpdate==='agent_message_chunk' && u.content?.type==='text';
       if(chunk && typeof u.content.text!=='string')return fail('Invalid native text chunk');
       if(chunk)t.output+=u.content.text;
@@ -392,11 +417,24 @@ function receive(obj){
     return reply(obj);
   }
   if(turn && info.turn!==turn)return;
-  if(turn && (obj.error||obj.result?.stopReason!=='end_turn'||!turn.output.trim())){
-    try{store.checkpoint(info,turn,obj.result?.stopReason==='cancelled'?'cancelled':'error')}
-    catch(e){console.error(e.message)}
+  if(turn){
+    clearTimeout(cancelTimer);
+    callbacks.finish(turn);
+    if(obj.result)obj.result._meta={...obj.result._meta,turnId:turn.run,desktopId:info.id,executionSource:'external-acp',nativeDesktopOwned:false};
   }
-  if(turn){clearTimeout(turn.flushTimer);delete info.turn;}
+  if(turn && (obj.error||obj.result?.stopReason!=='end_turn'||!turn.output.trim())){
+    try{
+      store.checkpoint(info,turn,obj.result?.stopReason==='cancelled'?'cancelled':'error');
+      if(obj.result)obj.result._meta.historySaved=true;
+    }catch(e){
+      if(obj.result)obj.result._meta.historySaved=false;
+      console.error(e.message);
+    }
+  }
+  if(turn){
+    clearTimeout(turn.flushTimer);delete info.turn;
+    if(inputClosed&&![...sessions.values()].some(s=>s.turn))queueMicrotask(close);
+  }
   if(obj.error){
     if(obj.error.code===-32012 || /SESSION_BUSY|writer_lock/.test(obj.error.message||''))
       obj.error.message='SESSION_BUSY: finish the other writer and inspect the saved turn before resuming. Do not replay.';
@@ -418,8 +456,8 @@ function receive(obj){
       const saved=store.checkpoint(info,turn,'complete');
       info.persisted=true;
       const evidence=store.evidence(info.sid,turn.run,info.binding.model,{thinking:info.thinking,contextWindow:info.binding.contextWindow});
-      result={desktopId:saved.id,sessionId:info.sid,workspace:info.cwd,thinking:info.thinking??null,contextWindow:info.binding.contextWindow,model:info.binding.model,listed:saved.visible,messages:saved.messages,tools:turn.tools,answer:turn.output,...evidence};
-      obj.result._meta={...obj.result._meta,desktopId:saved.id,model:info.binding.model,...evidence};
+      result={executionSource:'external-acp',nativeDesktopOwned:false,desktopId:saved.id,sessionId:info.sid,workspace:info.cwd,thinking:info.thinking??null,contextWindow:info.binding.contextWindow,model:info.binding.model,listed:saved.visible,messages:saved.messages,tools:turn.tools,answer:turn.output,...evidence};
+      obj.result._meta={...obj.result._meta,historySaved:true,desktopId:saved.id,model:info.binding.model,...evidence};
 
       if(evidence.modelCheck==='mismatch'||evidence.runtimeSettingsCheck==='mismatch'){
         if(args.acp)throw Error('Model or runtime settings mismatch; original answer saved. Inspect '+info.sid);
@@ -446,6 +484,15 @@ createInterface({input:native.stdout}).on('line',line=>{
 if(args.acp){
   const input=createInterface({input:process.stdin});
   input.on('line',line=>{try{incoming(JSON.parse(line))}catch{fail('Invalid ACP input')}});
-  input.on('close',close);
+  function detach(){
+    if(inputClosed||closing)return;
+    inputClosed=true;
+    input.close();
+    if(!native.stdin.writable||![...sessions.values()].some(s=>s.turn))return close();
+    for(const sessionId of sessions.keys())cancelTurn({sessionId});
+    ackTimer=setTimeout(close,10000);
+  }
+  process.stdout.on('error',detach);
+  input.on('close',detach);
   native.on('close',()=>{input.close();process.stdin.unref?.()});
 }else request(1,'initialize',{protocolVersion:1,clientCapabilities:{},clientInfo:{name:'cross-agent',version:'1.0'}});

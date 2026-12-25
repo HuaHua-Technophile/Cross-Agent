@@ -29,6 +29,7 @@
     "raccoon-store.cjs",
     "raccoon-evidence.cjs",
     "raccoon.cjs",
+    "raccoon-callbacks.cjs",
     "selection.cjs",
     "environment.cjs",
     "raccoon-timeline.cjs",

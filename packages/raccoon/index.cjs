@@ -2,6 +2,9 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),os=require('node:os');
 const {spawnSync}=require('node:child_process');
+const turnSeconds=7200;
+// Leave time for the adapter to confirm cancellation, save history and close.
+const adapterTimeoutMs=(turnSeconds+60)*1000;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 function receiptFile(id){
   if(typeof id!=='string'||!uuid.test(id))throw Error('Invalid request ID');
@@ -11,7 +14,7 @@ function invoke(args,input='',requestId){
   const env=require('./environment.cjs')();
   if(requestId)env.CROSS_AGENT_RECEIPT_ID=requestId;
   const r=spawnSync(process.execPath,[path.join(__dirname,'raccoon.cjs'),...args],{
-    input,encoding:'utf8',env,windowsHide:true,timeout:args.includes('--ask')?630000:180000,maxBuffer:8*1024*1024});
+    input,encoding:'utf8',env,windowsHide:true,timeout:args.includes('--ask')?adapterTimeoutMs:180000,maxBuffer:8*1024*1024});
   // Exit 2 still carries the completed turn. Save its receipt before rejecting.
   if(r.status===2&&args.includes('--ask')){
     const failed=JSON.parse(r.stdout);
@@ -87,7 +90,7 @@ function run(action,q={},live=false){
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
   const record=path.join(dir,q.requestId.toLowerCase()+'.json');
   fs.writeFileSync(record,JSON.stringify({status:'reserved'}),{flag:'wx',mode:0o600});
-  const args=['--cwd',target.cwd,...flags(choice),'--timeout','600','--ask','-',...(q.sessionId?['--resume',q.sessionId,'--after',q.after]:['--title',q.title])];
+  const args=['--cwd',target.cwd,...flags(choice),'--timeout',String(turnSeconds),'--ask','-',...(q.sessionId?['--resume',q.sessionId,'--after',q.after]:['--title',q.title])];
   const reply=invoke(args,q.task,q.requestId);
   const receipt={sessionId:reply.sessionId,desktopId:reply.desktopId,runId:reply.runId};
   fs.writeFileSync(record,JSON.stringify(receipt));
@@ -101,7 +104,7 @@ function run(action,q={},live=false){
   if((choice.thinking!=null&&saved.thinking!==choice.thinking)||(choice.contextWindow!=null&&saved.contextWindow!==choice.contextWindow))throw Error('Stored settings mismatch');
   if(saved.runtimeSettingsCheck==='mismatch'||reply.runtimeSettingsCheck==='mismatch')
     throw Error('Runtime settings mismatch. Answer saved. Do not retry. Inspect '+reply.sessionId);
-  return {...receipt,requestId:q.requestId,modelCheck:saved.modelCheck,thinking:saved.thinking,contextWindow:saved.contextWindow,
+  return {...receipt,executionSource:'external-acp',nativeDesktopOwned:false,requestId:q.requestId,modelCheck:saved.modelCheck,thinking:saved.thinking,contextWindow:saved.contextWindow,
     selectionSource:choice.selectionSource,settingsEvidence:'local-binding-and-request',desktopWorkspaceEvidence:saved.desktopWorkspaceEvidence,
     runtimeEvidence:saved.runtimeEvidence,runtimeSettingsCheck:saved.runtimeSettingsCheck,
     remembered:q.remember===true&&preferences.record(choice,saved),workspace:saved.workspace,model:saved.model,answer:saved.answer,closeAcknowledged:reply.closeAcknowledged};

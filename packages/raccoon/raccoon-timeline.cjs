@@ -14,8 +14,13 @@ const kinds=new Set(['read','edit','delete','move','search','execute','think','f
 const known=x=>typeof x==='string'&&Object.hasOwn(labels,x)?x:undefined;
 const textOf=stages=>stages.filter(x=>x.type==='generate').map(x=>x.content).join('');
 const validId=x=>typeof x==='string'&&x.length>0&&x.length<=512;
+const telemetry=id=>/^(agent-activity-|llm-output-|turn-usage-)/.test(id);
+function actualTools(tools){
+  return Array.isArray(tools)?tools.filter(t=>!telemetry(t?.id)):tools;
+}
 function capture(turn,u){
-  if(!validId(u.toolCallId))return;
+  // Box Agent also emits usage and output telemetry through tool_call_update.
+  if(!validId(u.toolCallId)||telemetry(u.toolCallId))return;
   let entry=turn.tools.find(x=>x.id===u.toolCallId);
   if(!entry){
     entry={id:u.toolCallId,offset:turn.output.length};
@@ -115,4 +120,4 @@ function replay(agentHome,options){
   }
   return fromLog(read(),options);
 }
-module.exports={capture,render,seedPage,fromLog,replay,textOf};
+module.exports={telemetry,actualTools,capture,render,seedPage,fromLog,replay,textOf};

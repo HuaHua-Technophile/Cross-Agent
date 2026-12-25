@@ -179,7 +179,7 @@ function progress(content){
   }
   const p={source:'external-acp',total:0,completed:0,failed:0,cancelled:0,running:0,unknown:0,
     updated,owner,lastTool:null};
-  for(const tool of Array.isArray(tools)?tools:[]){
+  for(const tool of require('./raccoon-timeline.cjs').actualTools(Array.isArray(tools)?tools:[])){
     p.total++;
     p.lastTool=toolState(tool,active&&owner==='alive');
     p[p.lastTool.status]++;

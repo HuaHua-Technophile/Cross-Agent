@@ -69,12 +69,14 @@ async function verify(input, env, workspace) {
 }
 
 async function mcp({name, args, dir}) {
+  const timeoutMs = !dir ? 65000 : args?.agent === 'raccoon'
+    ? require(path.join(path.dirname(cli),'desktop.cjs')).raccoonSendTimeoutMs + 60000 : 960000;
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     !/^(?:CROSS_AGENT_OA_|OA_|OPENAGENTS_)/i.test(key)));
   const child = spawn(process.execPath, [cli, 'mcp', ...(dir ? ['--live', '--allow-dir', dir] : [])],
     {env, windowsHide:true, stdio:['pipe', 'pipe', 'ignore']});
   const lines = createInterface({input:child.stdout})[Symbol.asyncIterator]();
-  const timeout = setTimeout(() => child.kill(), dir ? 960000 : 65000);
+  const timeout = setTimeout(() => child.kill(), timeoutMs);
   child.on('error', () => child.stdout.destroy());
   child.stdin.on('error', () => child.kill());
   let seq = 0;
