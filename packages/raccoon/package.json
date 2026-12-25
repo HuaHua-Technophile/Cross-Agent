@@ -28,5 +28,18 @@
     "raccoon-store.cjs",
     "raccoon.cjs",
     "selection.cjs"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HuaHua-Technophile/Cross-Agent.git",
+    "directory": "packages/raccoon"
+  },
+  "homepage": "https://crossagent.hua31.com/",
+  "bugs": {
+    "url": "https://github.com/HuaHua-Technophile/Cross-Agent/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }
