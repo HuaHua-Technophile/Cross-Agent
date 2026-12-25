@@ -161,11 +161,53 @@ function getRecord(info, title) {
   };
 }
 
-function responseBody(turn, status, now) {
+// The desktop restores external running turns as interrupted when its own
+// runtime is idle. Keep the real status; never synthesize its boot/session IDs.
+const toolKinds=new Set(['read','edit','delete','move','search','execute','think','fetch','switch_mode','other']);
+function toolState(tool,active){
+  const kind=toolKinds.has(tool?.kind)?tool.kind:'other';
+  let status=['completed','failed','cancelled'].includes(tool?.status)?tool.status:'unknown';
+  if(active&&['in_progress','running'].includes(tool?.status))status='running';
+  return {kind,status};
+}
+function progress(content){
+  if(!content?.crossAgent)return;
+  const active=content.status==='running', {owner:pid,updated,tools}=content.crossAgent;
+  let owner=active?'unknown':'finished';
+  if(active&&Number.isSafeInteger(pid)&&pid>0){
+    try{process.kill(pid,0);owner='alive'}catch(e){if(e.code==='ESRCH')owner='gone'}
+  }
+  const p={source:'external-acp',total:0,completed:0,failed:0,cancelled:0,running:0,unknown:0,
+    updated,owner,lastTool:null};
+  for(const tool of Array.isArray(tools)?tools:[]){
+    p.total++;
+    p.lastTool=toolState(tool,active&&owner==='alive');
+    p[p.lastTool.status]++;
+  }
+  return p;
+}
+module.exports.progress=progress;
+
+function responseBody(turn,status,now){
+  const crossAgent={thinking:turn.thinking,owner:process.pid,tools:turn.tools||[],updated:now};
   const stages=[];
+  // Bound the native renderer's work. Keep all metadata in the receipt but
+  // never mirror raw inputs, shell commands, outputs or paths into the UI.
+  for(const tool of crossAgent.tools.slice(-80)){
+    const state=toolState(tool,status==='running');
+    if(state.status==='unknown'||typeof tool.id!=='string'||!tool.id||tool.id.length>512)continue;
+    stages.push({type:'local_agent_tool_call',content:{type:'tool_call',toolCallId:tool.id,
+      toolName:state.kind,kind:state.kind,status:state.status==='failed'?'error':state.status}});
+  }
+  if(crossAgent.tools.length||status!=='complete'){
+    const p=progress({status,crossAgent});
+    const latest='Cross-Agent ACP · '+status+' · '+new Date(now).toISOString()+
+      ' · tools '+p.total+' / completed '+p.completed+' / failed '+p.failed+' / cancelled '+p.cancelled+
+      ' / running '+p.running+' / unknown '+p.unknown;
+    stages.push({type:'local_agent_progress',content:{type:'progress',latest,messages:[latest]}});
+  }
   if(turn.output)stages.push({type:'generate',content:turn.output});
-  return {status,timestamp:now,startedAt:turn.start,durationMs:now-turn.start,
-    stages,crossAgent:{thinking:turn.thinking,owner:process.pid,tools:turn.tools||[],updated:now}};
+  return {status,timestamp:now,startedAt:turn.start,durationMs:now-turn.start,stages,crossAgent};
 }
 function current(repo,id){
   const message=repo.getMessagePage(id,1,0).messages.at(-1);
@@ -287,7 +329,10 @@ function recover(sid,runId){
       try{process.kill(pid,0);throw Error('Agent owner is still active');}
       catch(e){if(e.code!=='ESRCH')throw e;}
       if(runtimeEvidence(sid,runId,true).writerProbe==='busy')throw Error('Native writer is still active');
-      const content={...last.content,status:'interrupted'};
+      const content=responseBody({thinking:last.content.crossAgent.thinking,tools:last.content.crossAgent.tools,
+        start:last.content.startedAt,output:last.content.stages.filter(x=>x.type==='generate').map(x=>x.content).join('')},
+        'interrupted',Date.now());
+      content.crossAgent.owner=pid;
       if(!repo.updateAssistantByRunId(id,runId,{content}).changed)throw Error('Recovery failed');
       return {sessionId:sid,runId,status:'interrupted'};
     });

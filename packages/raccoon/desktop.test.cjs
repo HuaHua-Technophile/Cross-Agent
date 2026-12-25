@@ -91,6 +91,7 @@ test('Project and directory resolve identically without sending a prompt',()=>{
   const byName=read('--resolve','--project','Fixture');
   const byPath=read('--resolve','--cwd',__dirname);
   assert.deepEqual(byName,byPath);
+  assert.equal(byName.desktopWorkspaceEvidence,'selected-workspace');
   assert.equal(byName.cwd,__dirname);
   assert.equal(byName.model,'sn-deepseek-v4-1-flash-1214');
 });
@@ -145,6 +146,8 @@ test('Early sidebar visibility, progress, isolation and single-session exclusion
   const partial=read('--inspect',info.sid);
   assert.equal(partial.partial,'part');
   assert.equal(partial.tools[0].kind,'read');
+  assert.equal(partial.progress.running,1);
+  assert.equal(partial.desktopWorkspaceEvidence,'unconfirmed');
   assert.notEqual(run('--last',info.sid).status,0);
   fixture.checkpoint(b.info,b.turn,'cancelled');
   turn.output='complete response';
@@ -154,6 +157,38 @@ test('Early sidebar visibility, progress, isolation and single-session exclusion
   assert.equal(read('--watch',info.sid).status,'complete');
   assert.deepEqual(read('--active'),[]);
   assert.throws(()=>fixture.checkpoint(info,turn,'complete'),/writer/);
+});
+test('External ACP progress uses native stages without altering generated text or fabricating a live session',()=>{
+  for(const terminal of ['error','cancelled','interrupted','complete']){
+    const {info,turn}=newTurnFixture();
+    fixture.beginTurn(info,turn);
+    turn.output='only the model answer';
+    turn.tools=Array.from({length:82},(_,i)=>({id:'call-'+i,kind:'execute',status:'completed'}));
+    turn.tools.push({id:'failed',kind:'read',status:'failed',files:['redacted-example']},
+      {id:'working',kind:'execute',status:'in_progress'});
+    const current=()=>{
+      const {db,repo}=fixture.connect();
+      try{return fixture.current(repo,info.id).content}finally{db.close()}
+    };
+    fixture.checkpoint(info,turn);
+    const pending=current(),p=fixture.progress(pending);
+    assert.equal(pending.status,'running');
+    assert.equal(p.owner,'alive');
+    assert.deepEqual([p.total,p.completed,p.failed,p.running],[84,82,1,1]);
+    assert.equal(pending.stages.filter(x=>x.type==='local_agent_tool_call').length,80);
+    assert.deepEqual(pending.stages.at(-3).content,{type:'tool_call',toolCallId:'working',toolName:'execute',kind:'execute',status:'running'});
+    assert.equal(pending.stages.at(-4).content.status,'error');
+    assert.equal(pending.stages.at(-2).type,'local_agent_progress');
+    assert.ok(!JSON.stringify(pending.stages).includes('redacted-example'));
+    assert.ok(!pending.bootId&&!pending.promptId);
+    fixture.checkpoint(info,turn,terminal);
+    const end=current();
+    assert.equal(end.status,terminal);
+    assert.equal(end.stages.at(-1).content,turn.output);
+    assert.equal(fixture.progress(end).unknown,1);
+    assert.equal(fixture.progress(end).owner,'finished');
+    assert.ok(!end.stages.some(x=>x.content?.status==='running'));
+  }
 });
 test('Interrupted owner recovery is restricted to one matching run',()=>{
   const {info,turn}=newTurnFixture();

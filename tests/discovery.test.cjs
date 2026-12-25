@@ -124,9 +124,14 @@ function Get-Process {
   [pscustomobject]@{SessionId=$sid+1;Path=(Join-Path $env:LOCALAPPDATA 'Programs\Trae CN\Trae CN.exe')}
 }
 `;
-      return spawn(exe,[...args.slice(0,-1),prefix+args.at(-1)],{
-        ...opts,env:{...opts.env,LOCALAPPDATA:tmp.path,ProgramFiles:tmp.path}
+      // Hosted runners may take longer to cold-start Windows PowerShell
+      // under concurrent test load. Keep the production timeout under test separately.
+      const root=fs.realpathSync.native(tmp.path);
+      const result=spawn(exe,[...args.slice(0,-1),prefix+args.at(-1)],{
+        ...opts,timeout:60000,env:{...opts.env,LOCALAPPDATA:root,ProgramFiles:root}
       });
+      if(result.error)throw result.error;
+      return result;
     });
     const r=discover();
     assert.equal(r.probe,'ok');

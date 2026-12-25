@@ -16,3 +16,11 @@ New sessions and continuations pass the thinking switch and level during ACP ini
 - `runtimeSettingsCheck: matched-local` means the requested thinking switch and window agree with local runtime records, and the local input budget agrees across records. A mismatch blocks successful delivery. Check the existing conversation before taking further action. Missing or incomplete records yield `unverified`.
 - `runtimeEvidence.reasoningObserved` indicates whether a response included a nonempty thinking field. A short answer may have none. `reasoningTokens: null` means no separate count was available. Completion tokens include more than just reasoning.
 - `contextWindow` is the session window, `inputBudget` the runtime input allowance and `maxPromptTokens` the largest metered prompt for this turn. A service request ID alone cannot verify a maximum. `serverThinkingLevel` and `serverContextWindow` remain unverified without independent provider evidence.
+
+## Long-running sessions
+
+`cross-agent progress raccoon` reads a snapshot without dispatching. Supply JSON with the authorized cwd or project, sessionId and optional after (expected run ID). The compact receipt omits message text, paths and raw arguments. In live MCP mode use `cross_agent_progress` with the permitted directory already bound.
+
+Compare tool counts and update times across samples. The owner check only tests whether the stored PID exists. A stale PID, a busy writer or a single status alone cannot prove progress. Failed tool attempts do not imply a failed turn. The desktop can classify a running external ACP turn as interrupted when its own host is idle. desktopReplayPaused reflects a persisted client flag. Do not resume, delete locks or reissue work on this evidence alone.
+
+New turns save a bounded set of native tool stages and a progress summary when available. Existing processes do not hot-reload the writer. Desktop refresh and recovery still depend on the client. desktopWorkspaceEvidence reports a selected workspace only when the corresponding local checks pass. An absolute path alone grants no desktop permissions.

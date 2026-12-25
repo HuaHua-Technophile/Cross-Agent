@@ -25,16 +25,24 @@ function run(action,q={},live=false){
 
   if(action==='doctor')return JSON.parse(spawnSync(process.execPath,[path.join(__dirname,'raccoon.cjs'),'--compat'],{encoding:'utf8',env:require('./environment.cjs')(),windowsHide:true,timeout:30000}).stdout||'{"compatible":false}');
 
-  if(!['resolve','send','last'].includes(action))throw Error('Unknown action');
+  if(!['resolve','send','last','progress'].includes(action))throw Error('Unknown action');
   if((q.cwd!==undefined)===(q.project!==undefined))throw Error('Specify either cwd or project');
   if(q.cwd!==undefined&&!path.isAbsolute(q.cwd))throw Error('Absolute cwd required');
   const ref=q.cwd?['--cwd',q.cwd]:['--project',q.project];
 
-  if(action==='last'){
+  if(action==='last'||action==='progress'){
     if(typeof q.sessionId!=='string'||!q.sessionId)throw Error('Missing sessionId');
-    const row=invoke(['--last',q.sessionId]);
+    if(action==='progress'&&!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(q.sessionId))throw Error('Invalid session ID');
+    const row=invoke([action==='last'?'--last':'--inspect',q.sessionId]);
     const target=invoke(['--resolve',...ref,'--model',row.model]);
     if(path.relative(row.workspace,target.cwd))throw Error('Session does not belong to the requested directory');
+    if(action==='progress'){
+      if(row.sessionId!==q.sessionId||!row.runId||q.after&&q.after!==row.runId)
+        throw Error('Unexpected session or turn. Do not resubmit.');
+      // No business text, paths, tool arguments or output in a progress poll.
+      const {sessionId,runId,status,updated,progress,desktopWorkspaceEvidence,desktopReplayPaused,modelCheck}=row;
+      return {sessionId,runId,status,updated,progress,desktopWorkspaceEvidence,desktopReplayPaused,modelCheck};
+    }
     return row;
   }
   const data=catalog();
@@ -66,7 +74,7 @@ function run(action,q={},live=false){
   if(saved.runtimeSettingsCheck==='mismatch'||reply.runtimeSettingsCheck==='mismatch')
     throw Error('Runtime settings mismatch. Answer saved. Do not retry. Inspect '+reply.sessionId);
   return {...receipt,requestId:q.requestId,modelCheck:saved.modelCheck,thinking:saved.thinking,contextWindow:saved.contextWindow,
-    selectionSource:choice.selectionSource,settingsEvidence:'local-binding-and-request',
+    selectionSource:choice.selectionSource,settingsEvidence:'local-binding-and-request',desktopWorkspaceEvidence:saved.desktopWorkspaceEvidence,
     runtimeEvidence:saved.runtimeEvidence,runtimeSettingsCheck:saved.runtimeSettingsCheck,
     remembered:q.remember===true&&preferences.record(choice,saved),workspace:saved.workspace,model:saved.model,answer:saved.answer,closeAcknowledged:reply.closeAcknowledged};
 }
@@ -81,7 +89,7 @@ module.exports={run,checkContinuation};
 if(require.main===module){
   const [action,flag]=process.argv.slice(2);
   try{
-    if(!action||action==='--help')console.log('cross-agent-raccoon doctor|models|configure|forget|resolve|send --live|last   (JSON stdin)');
-    else console.log(JSON.stringify(run(action,['configure','resolve','send','last'].includes(action)?JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,'')):{},flag==='--live')));
+    if(!action||action==='--help')console.log('cross-agent-raccoon doctor|models|configure|forget|resolve|send --live|last|progress   (JSON stdin)');
+    else console.log(JSON.stringify(run(action,['configure','resolve','send','last','progress'].includes(action)?JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,'')):{},flag==='--live')));
   }catch(e){console.error(e.message);process.exitCode=1}
 }

@@ -18,9 +18,9 @@ Cross-brand Native Desktop Agent Interoperability Framework
 
 | 产品 | 路径 | 当前范围 |
 | --- | --- | --- |
-| [腾讯 WorkBuddy](packages/workbuddy/README.md) 5.13.2 | 受管扩展 | 普通工作区、项目目录、原生续聊。首次安装扩展前需完全退出客户端 |
+| [腾讯 WorkBuddy](packages/workbuddy/README.md) 5.13.2 | 受管扩展 | 在普通工作区指定项目目录，沿用原会话续聊。首次安装扩展前需完全退出客户端 |
 | [商汤小浣熊](packages/raccoon/README.md) 1.3.7 | Box Agent 1.0.10 与 ACP | 原生会话、续聊和本机运行证据。服务端精确思考档位和窗口上限仍未独立验证 |
-| 豆包 CLI 2.41.1 | 实验性独立命令行 | 检测签名、列模型、单轮派单和导出核对。需明确允许 CLI 历史，桌面侧栏与实际模型均未证实 |
+| 豆包 CLI 2.41.1 | 实验性独立命令行 | 校验签名并列出模型，支持单轮派单与导出核对。需明确允许 CLI 历史，桌面侧栏与实际模型均未证实 |
 | Codex | 主智能体或可选工作区成员 | 可通过已有 OpenAgents 工作区参与讨论，使用独立临时 CLI 会话 |
 | TRAE CN、华为码道、千问办公、讯飞 AStudio | 检测 | 只报告已知安装位置与进程状态 |
 
@@ -90,6 +90,8 @@ $job | ConvertTo-Json -Compress | cross-agent send workbuddy --live
 ```powershell
 @{cwd=$dir;sessionId=$first.sessionId} | ConvertTo-Json -Compress | cross-agent last workbuddy
 ```
+
+小浣熊长任务可用 `cross-agent progress raccoon` 查询。输入包含 sessionId 和目录的 JSON，可用 after 锁定当前轮次。比较更新时间和工具计数，避免因侧栏提示“中断”而重复派单。原生桌面的恢复提示可能与外部 ACP 执行状态不同。[进度与权限说明](packages/raccoon/README.md#long-running-sessions)
 
 ## 🔌 可选集成
 

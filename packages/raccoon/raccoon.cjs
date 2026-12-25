@@ -37,11 +37,13 @@ if(args.projects){
 const contextWindow=args['context-window']===undefined?undefined:Number(args['context-window']);
 if(contextWindow!==undefined&&(!Number.isSafeInteger(contextWindow)||contextWindow<=0))throw Error('Invalid context window');
 if(args.resolve){
-  const {cwd,project,origin}=store.resolveTarget(args);
+  const {cwd,project,origin,workspace}=store.resolveTarget(args);
+  const desktopWorkspaceEvidence=origin==='desktop'&&workspace?.explicitlySelected===true&&
+    typeof workspace.id==='string'&&workspace.id.trim()?'selected-workspace':'unconfirmed';
   const prefs=require('./selection.cjs').policy('raccoon');
   const resolved=!args.model&&prefs.saved()?prefs.forSend(store.catalog(),{contextWindow,thinking:args.thinking}):{model:args.model,contextWindow,thinking:args.thinking};
   const b=store.binding(resolved.model,resolved.contextWindow,resolved.thinking);
-  console.log(JSON.stringify({cwd,project,origin,model:b.model,contextWindow:b.contextWindow,thinking:resolved.thinking??null,maxOutputTokens:b.maxTokens}));
+  console.log(JSON.stringify({cwd,project,origin,desktopWorkspaceEvidence,model:b.model,contextWindow:b.contextWindow,thinking:resolved.thinking??null,maxOutputTokens:b.maxTokens}));
   process.exit(0);
 }
 if (args.resume!==undefined && (!args.resume || args.ask===undefined || args.title!==undefined))
@@ -98,7 +100,7 @@ if(args.watch!==undefined){
     try{
       const {runId,content}=store.current(repo,s.id);
       if(!content || runId!==s.clientLastPromptRunId)throw Error('Turn changed or no longer available');
-      const event={sessionId:args.watch,runId,status:content.status,updated:content.crossAgent?.updated,
+      const event={sessionId:args.watch,runId,status:content.status,progress:store.progress(content),updated:content.crossAgent?.updated,
         tools:content.crossAgent?.tools,text:content.stages?.filter(x=>x.type==='generate').map(x=>x.content).join('')};
       const line=JSON.stringify(event);
       if(line!==previous)console.log(line);
@@ -144,9 +146,13 @@ if(args.inspect!==undefined || args.last!==undefined){
         inputSha256=createHash('sha256').update(text,'utf8').digest('hex');
       }
     }
-    console.log(JSON.stringify({desktopId:s.id,title:s.title,sessionId:sid,model:s.clientBinding.modelBinding.model,
+    let desktopWorkspaceEvidence='unconfirmed';
+    try{if(require('./raccoon-handoff.cjs').workspaceReady(s,store.projects()))desktopWorkspaceEvidence='selected-workspace';}
+    catch{} // An unreadable project registry cannot grant desktop access or hide a diagnostic.
+    console.log(JSON.stringify({desktopId:s.id,title:s.title,sessionId:sid,desktopWorkspaceEvidence,
+      desktopReplayPaused:Boolean(run&&run===s.clientStoragePausedRunId),model:s.clientBinding.modelBinding.model,
       workspace:s.workspace_dir,contextWindow:s.clientBinding.modelBinding.contextWindow,thinking:live?.crossAgent?.thinking??null,messages:page.paging.total,positionInFirst100:position<0?null:position+1,
-      status:live?.status,tools:live?.crossAgent?.tools,updated:live?.crossAgent?.updated,
+      status:live?.status,progress:store.progress(live),tools:live?.crossAgent?.tools,updated:live?.crossAgent?.updated,
       partial:live?.status==='running'?live.stages.filter(x=>x.type==='generate').map(x=>x.content).join(''):undefined,
       ...store.evidence(sid,run,s.clientBinding.modelBinding.model,{thinking:live?.crossAgent?.thinking,contextWindow:s.clientBinding.modelBinding.contextWindow}),answer,inputSha256},null,2));
   } finally {db.close();}
@@ -330,8 +336,18 @@ function receive(obj){
         if(u.status)entry.status=u.status;
         if(Array.isArray(u.locations))entry.files=u.locations.map(x=>store.workspaceFile(info.cwd,x?.path)).filter(Boolean).slice(0,16);
       }
-      if((tool||chunk) && Date.now()-t.savedAt>=(tool?150:450)){
-        try{store.checkpoint(info,t);t.savedAt=Date.now()}catch(e){console.error('Progress update: '+e.message)}
+      if(tool||chunk){
+        // A terminal tool update can arrive milliseconds after its start.
+        // Flush the trailing edge even if the next operation stays quiet.
+        const flush=()=>{
+          clearTimeout(t.flushTimer);
+          t.flushTimer=null;
+          if(closing||info.turn!==t)return;
+          try{store.checkpoint(info,t);t.savedAt=Date.now()}catch(e){console.error('Progress update: '+e.message)}
+        };
+        const delay=(tool?150:450)-(Date.now()-t.savedAt);
+        if(delay<=0)flush();
+        else if(!t.flushTimer)t.flushTimer=setTimeout(flush,delay).unref();
       }
     }
   }
@@ -353,7 +369,7 @@ function receive(obj){
     try{store.checkpoint(info,turn,obj.result?.stopReason==='cancelled'?'cancelled':'error')}
     catch(e){console.error(e.message)}
   }
-  if(turn)delete info.turn;
+  if(turn){clearTimeout(turn.flushTimer);delete info.turn;}
   if(obj.error){
     if(obj.error.code===-32012 || /SESSION_BUSY|writer_lock/.test(obj.error.message||''))
       obj.error.message='SESSION_BUSY: finish the other writer and inspect the saved turn before resuming. Do not replay.';

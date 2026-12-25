@@ -44,12 +44,14 @@ function integration(command,args){
   if(child.status!==0)process.exitCode=child.status||1;
 }
 function execute(action,name,q={},live=false){
-  if(!['doctor','models','configure','forget','resolve','send','last'].includes(action))throw Error('Unknown action');
+  if(!['doctor','models','configure','forget','resolve','send','last','progress'].includes(action))throw Error('Unknown action');
   if(!q||typeof q!=='object'||Array.isArray(q)||Object.entries(q).some(([k,v])=>!fields.includes(k)||(['remember','confirmed'].includes(k)?typeof v!=='boolean':k==='contextWindow'?(!Number.isSafeInteger(v)||v<1):typeof v!=='string'||!v.trim()||v.includes('\0'))))
     throw Error('Invalid task fields');
   if(action!=='configure'&&Object.hasOwn(q,'confirmed'))throw Error('Use a separate configure action');
   if(action==='send'&&(!live||!q.task||q.task.length>12000||!q.requestId||!!q.after!==!!q.sessionId||
       (q.sessionId?!!q.title:!q.title||q.title.length>64)))throw Error('Require --live, requestId, task and either title or sessionId + after');
+  if(action==='progress'&&(name!=='raccoon'||Object.keys(q).some(k=>!['sessionId','after','cwd','project'].includes(k))))
+    throw Error('Progress accepts a Raccoon session, optional current run ID and directory.');
   const adapter=load(name);
   if(action==='send'){
     if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(q.requestId)||
@@ -73,6 +75,8 @@ function server({live=false,cwd}={}){
     inputSchema:{type:'object',properties:{},additionalProperties:false}});
   if(live){
     tools.push({...tools[0],name:'cross_agent_wake',description:'Wake one authorized native desktop product. Never sends a task.'});
+    tools.push({name:'cross_agent_progress',description:'Read current Raccoon turn metadata without restarting or resending. Optional after pins the current run.',
+      inputSchema:{type:'object',properties:{agent:{type:'string',const:'raccoon'},sessionId:{type:'string'},after:{type:'string'}},required:['agent','sessionId'],additionalProperties:false}});
     tools.push({name:'cross_agent_configure',description:'Save defaults only after user confirms model, thinking level and context length. Read cross_agent_models first. Never sends a prompt.',
       inputSchema:{type:'object',additionalProperties:false,properties:{...properties,model:{type:'string'},thinking:{type:'string'},contextWindow:{type:'integer',minimum:1},confirmed:{type:'boolean',const:true}},required:['agent','model','confirmed']}});
     const extra=Object.fromEntries(['task','title','sessionId','after','requestId','model'].map(k=>[k,{type:'string'}]));
@@ -93,13 +97,23 @@ function server({live=false,cwd}={}){
         const args=msg.params?.arguments===undefined?{}:msg.params.arguments;
         if(!tool||!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(tool.inputSchema.properties,k)))throw Error('Unsupported tool or parameters');
         if(tool.inputSchema.required?.some(k=>!Object.hasOwn(args,k)))throw Error('Missing required field');
-        if(tool.name==='cross_agent_send'){
+        if(['cross_agent_send','cross_agent_progress'].includes(tool.name)){
           const current=fs.statSync(root,{bigint:true});
           if(path.relative(root,fs.realpathSync.native(root))||!current.isDirectory()||
              current.dev!==allowed.dev||current.ino!==allowed.ino)throw Error('Authorized directory changed');
         }
         const {agent,...params}=args;
-        const result=tool.name==='cross_agent_discover'?discover():tool.name==='cross_agent_wake'?wake(agent):tool.name==='cross_agent_doctor'?execute('doctor',agent):tool.name==='cross_agent_models'?execute('models',agent):tool.name==='cross_agent_configure'?execute('configure',agent,params):execute('send',agent,{...params,cwd:root},live);
+        let result;
+        switch(tool.name){
+          case 'cross_agent_discover': result=discover(); break;
+          case 'cross_agent_wake': result=wake(agent); break;
+          case 'cross_agent_doctor': result=execute('doctor',agent); break;
+          case 'cross_agent_models': result=execute('models',agent); break;
+          case 'cross_agent_configure': result=execute('configure',agent,params); break;
+          case 'cross_agent_progress': result=execute('progress',agent,{...params,cwd:root}); break;
+          case 'cross_agent_send': result=execute('send',agent,{...params,cwd:root},live); break;
+          default: throw Error('Unsupported tool');
+        }
         response.result={content:[{type:'text',text:JSON.stringify(result)}]};
       }catch(error){
         response.result={isError:true,content:[{type:'text',text:error.message?.startsWith('SETUP_REQUIRED')?'SETUP_REQUIRED: call cross_agent_models, confirm the three choices with the user, then call cross_agent_configure. No task sent.':'Unconfirmed. Check local adapter and native history. Do not resubmit.'}]};
@@ -131,7 +145,7 @@ async function wizard(agent){
 }
 function main(argv){
   const [action,agent,flag]=argv;
-  if(!action||action==='--help')return console.log('cross-agent discover | guide | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao | send doubao --cli-only --live\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH]\ncross-agent openagents check|listen|workspace|consumer|group');
+  if(!action||action==='--help')return console.log('cross-agent discover | guide | progress raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao | send doubao --cli-only --live\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH]\ncross-agent openagents check|listen|workspace|consumer|group');
   const print=value=>console.log(JSON.stringify(value));
   if(action==='--version'&&argv.length===1)return console.log(version);
   if(action==='guide'&&argv.length===1)return console.log(fs.readFileSync(path.join(__dirname,'AGENTS.md'),'utf8'));
@@ -160,7 +174,7 @@ function main(argv){
   }
   if(argv.length>3||flag&&flag!=='--live')throw Error('Unexpected arguments');
   if(action==='configure'&&process.stdin.isTTY)return wizard(agent).catch(e=>{console.error(e.message);process.exitCode=1});
-  const data=['configure','resolve','send','last'].includes(action)?input():{};
+  const data=['configure','resolve','send','last','progress'].includes(action)?input():{};
   console.log(JSON.stringify(execute(action,agent,data,flag==='--live')));
 }
 if(require.main===module)try{main(process.argv.slice(2))}catch(e){console.error(e.message);process.exitCode=1}

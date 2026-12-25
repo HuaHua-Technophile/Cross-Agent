@@ -7,7 +7,7 @@ test('MCP defaults to read-only and refuses directory overrides',()=>{
   assert.deepEqual(rpc(doc,'tools/list').result.tools.map(t=>t.name),['cross_agent_doctor','cross_agent_models','cross_agent_discover']);
   assert.ok(rpc(doc,'tools/call',{name:'cross_agent_send',arguments:{}}).result.isError);
   const live=server({live:true,cwd:__dirname});
-  assert.equal(rpc(live,'tools/list').result.tools.length,6);
+  assert.equal(rpc(live,'tools/list').result.tools.length,7);
   assert.ok(rpc(live,'tools/call',{name:'cross_agent_send',arguments:{agent:'workbuddy',cwd:'other'}}).result.isError);
   assert.throws(()=>server({live:true}),/allow-dir/);
   assert.equal(doc({jsonrpc:'2.0',method:'notifications/initialized'}),undefined);
@@ -73,4 +73,24 @@ test('the assembled agent CLI has no OpenAgents server or installer and needs no
   assert.notEqual(run(['openagents','check']).status,0);
   assert.notEqual(run(['send','doubao','--live']).status,0);
   assert.notEqual(run(['send','doubao','--cli-only']).status,0);
+});
+test('progress is read-only, bound to the expected turn and omits business data',t=>{
+  const fs=require('node:fs'),cp=require('node:child_process');
+  const moduleId=require.resolve('../packages/raccoon/index.cjs');
+  delete require.cache[moduleId];t.after(()=>{delete require.cache[moduleId]});
+  const cwd=fs.realpathSync.native(__dirname);
+  const sessionId=require('node:crypto').randomUUID(),runId=require('node:crypto').randomUUID();
+  const row={sessionId,runId,status:'running',partial:'private',workspace:cwd,model:'sample',tools:['private'],
+    progress:{total:4,owner:'alive'},desktopReplayPaused:true,desktopWorkspaceEvidence:'selected-workspace'};
+  t.mock.method(cp,'spawnSync',(_bin,args)=>{
+    assert.ok(args.includes('--inspect')||args.includes('--resolve'));
+    return {status:0,stdout:JSON.stringify(args.includes('--inspect')?row:{cwd})};
+  });
+  const check=()=>execute('progress','raccoon',{cwd,sessionId,after:runId});
+  assert.equal(check().desktopReplayPaused,true);
+  assert.doesNotMatch(JSON.stringify(check()),/private|workspace":/);
+  const rpcResult=rpc(server({live:true,cwd}),'tools/call',{name:'cross_agent_progress',arguments:{agent:'raccoon',sessionId}});
+  assert.equal(JSON.parse(rpcResult.result.content[0].text).progress.total,4);
+  row.runId='another';assert.throws(check,/Unexpected session/);
+  row.workspace=require('node:path').dirname(cwd);assert.throws(check,/directory/);
 });
