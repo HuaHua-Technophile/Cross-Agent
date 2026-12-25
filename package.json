@@ -1,6 +1,6 @@
 {
   "name": "cross-agent-workspace",
-  "version": "0.1.6",
+  "version": "0.2.0",
   "private": true,
   "license": "Apache-2.0",
   "packageManager": "pnpm@12.30.1",

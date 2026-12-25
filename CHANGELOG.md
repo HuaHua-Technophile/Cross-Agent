@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Query per-product models, supported thinking levels and context windows from CLI or MCP.
+- Confirm defaults before the first task. Keep existing session settings for follow-up turns.
+- Update the WorkBuddy extension to 1.1.0. Exit WorkBuddy and remove an older managed installation with its original installer before upgrading.
+- Build and publish verified Windows bundles on stable version tags.
+
 ## 0.1.6
 
 First public Windows preview. Resolve the physical test directory before checking workspace identity on Windows runners. Desktop path validation remains unchanged.

@@ -1,0 +1,21 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const {stableVersion,materialize}=require('../scripts/version.cjs');
+test('Only stable version tags select a release',()=>{
+  for(const version of ['0.2.0','1.0.0','12.13.14'])assert.equal(stableVersion('refs/tags/v'+version),version);
+  for(const ref of [undefined,'refs/heads/v1.0.0','refs/tags/v1.2','refs/tags/v1.2.3-rc.1','refs/tags/docs','refs/tags/v01.2.3','refs/tags/v1.2.3+build'])
+    assert.equal(stableVersion(ref),null);
+});
+test('Tag-only version is applied to all packages without changing checkout',()=>{
+  const before=fs.readFileSync('package.json','utf8');
+  const version='99.22.33';
+  materialize(version,(root,tree)=>{
+    for(const pkg of ['','packages/cli','packages/raccoon','packages/workbuddy']){
+      const name=path.join(root,pkg,'package.json');
+      assert.equal(JSON.parse(fs.readFileSync(name,'utf8')).version,version);
+      const stamped=require('node:child_process').execFileSync('git',['show',tree+':'+path.relative(root,name).replaceAll('\\','/')]);
+      assert.equal(JSON.parse(stamped).version,version);
+    }
+  });
+  assert.equal(fs.readFileSync('package.json','utf8'),before);
+});
