@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {spawnSync}=require('node:child_process');
 function invoke(args,input=''){
   const r=spawnSync(process.execPath,[path.join(__dirname,'raccoon.cjs'),...args],{
-    input,encoding:'utf8',windowsHide:true,timeout:180000,maxBuffer:8*1024*1024});
+    input,encoding:'utf8',windowsHide:true,timeout:args.includes('--ask')?630000:180000,maxBuffer:8*1024*1024});
   // Exit 2 still carries the completed turn. Save its receipt before rejecting.
   if(r.status===2&&args.includes('--ask')){
     const failed=JSON.parse(r.stdout);
@@ -39,7 +39,9 @@ function run(action,q={},live=false){
   }
   const data=catalog();
   const select=action==='send'||preferences.saved()?preferences.forSend:preferences.resolve;
-  const choice=select(data,q,q.sessionId?run('last',q):null);
+  const prior=q.sessionId?run('last',q):null;
+  if(prior&&action==='send')checkContinuation(q,prior);
+  const choice=select(data,q,prior);
   const target=invoke(['--resolve',...ref,...flags(choice)]);
   if(action==='resolve')return {...target,selectionSource:choice.selectionSource};
   if(!live||!q.task?.trim()||!(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(q.requestId)))
@@ -49,14 +51,15 @@ function run(action,q={},live=false){
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
   const record=path.join(dir,q.requestId.toLowerCase()+'.json');
   fs.writeFileSync(record,JSON.stringify({status:'reserved'}),{flag:'wx',mode:0o600});
-  const args=['--cwd',target.cwd,...flags(choice),'--ask','-',...(q.sessionId?['--resume',q.sessionId,'--after',q.after]:['--title',q.title])];
+  const args=['--cwd',target.cwd,...flags(choice),'--timeout','600','--ask','-',...(q.sessionId?['--resume',q.sessionId,'--after',q.after]:['--title',q.title])];
   const reply=invoke(args,q.task);
   const receipt={sessionId:reply.sessionId,desktopId:reply.desktopId,runId:reply.runId};
   fs.writeFileSync(record,JSON.stringify(receipt));
   if(reply.failedCheck)throw Error('Model or runtime settings mismatch. Do not retry. Inspect '+reply.sessionId);
   const saved=invoke(['--last',reply.sessionId]);
   const digest=crypto.createHash('sha256').update(q.task.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\n+$/,'')).digest('hex');
-  if(!reply.listed||reply.modelCheck!=='verified'||saved.inputSha256!==digest||saved.model!==choice.model||saved.modelCheck!=='verified'||
+  if(reply.model!==choice.model||reply.workspace!==target.cwd||(prior&&reply.desktopId!==prior.desktopId)||
+     saved.sessionId!==reply.sessionId||saved.status!=='complete'||!saved.answer?.trim()||!reply.listed||reply.modelCheck!=='verified'||saved.inputSha256!==digest||saved.model!==choice.model||saved.modelCheck!=='verified'||
      saved.answer!==reply.answer||saved.runId!==reply.runId||saved.desktopId!==reply.desktopId||path.relative(target.cwd,saved.workspace)||
      (q.sessionId&&(reply.sessionId!==q.sessionId||reply.runId===q.after)))throw Error('Raccoon receipt mismatch. Inspect '+reply.sessionId);
   if((choice.thinking!=null&&saved.thinking!==choice.thinking)||(choice.contextWindow!=null&&saved.contextWindow!==choice.contextWindow))throw Error('Stored settings mismatch');
@@ -67,7 +70,14 @@ function run(action,q={},live=false){
     runtimeEvidence:saved.runtimeEvidence,runtimeSettingsCheck:saved.runtimeSettingsCheck,
     remembered:q.remember===true&&preferences.record(choice,saved),workspace:saved.workspace,model:saved.model,answer:saved.answer,closeAcknowledged:reply.closeAcknowledged};
 }
-module.exports={run};
+// Check before reserving a request. The native adapter rechecks under its own lock.
+function checkContinuation(q,prior){
+  if(prior.sessionId!==q.sessionId||!q.after||prior.runId!==q.after||
+     prior.status!=='complete'||prior.writerProbe!=='readable'||prior.modelCheck!=='verified'||
+     prior.runtimeSettingsCheck==='mismatch')
+    throw Error('Stale, busy or inconsistent Raccoon session. Check the latest native turn.');
+}
+module.exports={run,checkContinuation};
 if(require.main===module){
   const [action,flag]=process.argv.slice(2);
   try{

@@ -17,12 +17,19 @@ function client(env) {
   const headers = token ? {'X-Workspace-Token':token} : {Authorization:'Bearer '+bearer};
   return async (route, body) => {
     let r;
-    try {
-      r = await fetch(endpoint.origin+'/v1/'+route, {
-        method:body ? 'POST' : 'GET', redirect:'error', signal:AbortSignal.timeout(15000),
-        headers:{...headers,'Content-Type':'application/json'}, body:JSON.stringify(body)
-      });
-    } catch { throw Error('OpenAgents connection failed. Check history before retrying.'); }
+    // A long desktop turn can outlive a pooled HTTP connection. Only retry reads.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        r = await fetch(endpoint.origin+'/v1/'+route, {
+          method:body ? 'POST' : 'GET', redirect:'error', signal:AbortSignal.timeout(15000),
+          headers:{...headers,'Content-Type':'application/json'}, body:JSON.stringify(body)
+        });
+        break;
+      } catch (error) {
+        if (!body && !attempt && ['UND_ERR_SOCKET','ECONNRESET','EPIPE'].includes(error.cause?.code)) continue;
+        throw Error('OpenAgents connection failed. Check history before retrying.');
+      }
+    }
     if (!r.ok) throw Error('OpenAgents HTTP '+r.status);
     let data;
     try {

@@ -117,6 +117,8 @@ node $ca mcp --live --allow-dir $dir
 
 主分支提供[可选的双向适配](integrations/openagents/README.md)。团队成员在同一讨论串里提出任务、补充要求、复核结果。操作者选定一条消息，核对原文后，通过 MCP 调用本机的 Cross-Agent。回传时可以只分享结论，桌面会话和工作目录留在本机。
 
+[群聊调度](integrations/openagents/README.md#群聊调度)支持指名讨论、交叉审计和并行会审等六种模式。批准分享后，桥接账号把各产品的发言写回同一讨论串。可限制轮次和调用次数，也可人工停止。
+
 只用 CLI 或 MCP 时无需安装 OpenAgents。已有的 v0.2.0 压缩包不含此模块。
 
 ## 🛠️ 参与开发

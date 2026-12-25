@@ -67,12 +67,19 @@ def receipt(sid,after,task,project=None):
 
 def ordinary_process():
     script=r"""
-$apps=@(Get-Process -Name WorkBuddy-app -ErrorAction Ignore | Where-Object {
-    $_.SessionId -eq [Diagnostics.Process]::GetCurrentProcess().SessionId -and $_.Path -eq $env:CA_WB_IMAGE -and $_.MainWindowHandle -ne 0})
-if($apps.Count -ne 1 -or !$apps[0].Responding){throw 'No unique WorkBuddy main window'}
-$main=$apps[0]
-$row=Get-CimInstance Win32_Process -Filter ("ProcessId="+$main.Id) -OperationTimeoutSec 5
-if(!$row.CommandLine -or $row.CommandLine -match 'remote-debugging|--inspect'){throw 'Not a normal desktop'}
+$session=[Diagnostics.Process]::GetCurrentProcess().SessionId
+$rows=@(Get-CimInstance Win32_Process -Filter "Name='WorkBuddy-app.exe'" -OperationTimeoutSec 5 |
+    Where-Object { $_.SessionId -eq $session -and $_.ExecutablePath -eq $env:CA_WB_IMAGE })
+# A tray window can have a zero handle. Exclude Electron helpers and the stdio host.
+$roots=@($rows | Where-Object {
+    $_.CommandLine -and $_.CommandLine -notmatch '--type[= ]|--stdio|--inspect|remote-debugging' -and
+    $_.ParentProcessId -notin $rows.ProcessId })
+if($roots.Count -ne 1){throw 'No unique normal WorkBuddy process'}
+$main=Get-Process -Id $roots[0].ProcessId -ErrorAction Stop
+if($main.Path -ne $env:CA_WB_IMAGE -or !$main.Responding -or
+    [math]::Abs(($main.StartTime.ToUniversalTime()-$roots[0].CreationDate.ToUniversalTime()).TotalMilliseconds) -gt 2){
+    throw 'WorkBuddy identity changed'
+}
 @{pid=$main.Id;started=$main.StartTime.ToUniversalTime().ToString('o')}|ConvertTo-Json -Compress
 """
     return json.loads(subprocess.check_output(['pwsh.exe','-NoProfile','-NonInteractive','-Command',script],

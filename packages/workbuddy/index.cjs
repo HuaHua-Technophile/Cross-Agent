@@ -33,7 +33,8 @@ function run(action,q={},live=false){
   if(action==='doctor'){
     let extension;
     try{extension=setup.inspect().installed?'installed':'absent'}catch{extension='conflict'}
-    return {...python('workbuddy-desktop.py',['--doctor']),extension};
+    const info=python('workbuddy-desktop.py',['--doctor']);
+    return {...info,extension,compatible:info.storage==='ok'&&extension==='installed'};
   }
   if(!['resolve','send','last'].includes(action))throw Error('Unknown action');
   const target=q.cwd??q.project;
@@ -52,14 +53,19 @@ function run(action,q={},live=false){
   const choice=select(data,q,q.sessionId?run('last',q):null);
   const {model}=choice;
   if(action==='resolve')return {...resolved,...choice};
-  if(!live||!q.task?.trim()||!q.requestId)throw Error('Require --live, requestId and task');
+  if(!live||!q.task?.trim()||typeof q.requestId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(q.requestId))throw Error('Require --live, requestId and task');
   if(Boolean(q.sessionId)!==Boolean(q.after)||(!q.sessionId&&!q.title?.trim()))throw Error('New title or sessionId + after required');
   if(!setup.inspect().installed)throw Error('Install the extension and restart WorkBuddy once');
   const sid=q.sessionId||crypto.randomUUID();
   const args=['--live','workbuddy','--allow-model',...flags(choice),'--request-id',q.requestId,'--desktop-id',sid,'--project',target,
     ...(q.sessionId?['--after',q.after]:['--title',q.title])];
   const row=python('workbuddy-direct.py',args,q.task);
-  if(row.desktopId!==sid||row.model!==model||row.modelCheck!=='verified'||row.restarted!==false||
+  if(row.requestId!==q.requestId.replaceAll('-','').toLowerCase()||row.ordinaryDirect!==true||
+     !(/^[a-f0-9]{32}$/.test(row.runId))||(!q.sessionId&&row.turns!==1)||
+     ['thinking','contextWindow'].some(k=>choice[k]!=null&&row[k]!==choice[k])||
+     row.origin!=='workspace'||row.clientMode!=='extension'||!row.answer?.trim()||
+     row.inputSha256!==crypto.createHash('sha256').update(q.task.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\n+$/,'')).digest('hex')||
+     row.desktopId!==sid||row.model!==model||row.modelCheck!=='verified'||row.restarted!==false||
      row.workspace!==resolved.cwd||row.spaceId!==resolved.spaceId||row.status!=='complete'||row.runId===q.after)
     throw Error('WorkBuddy receipt mismatch. Inspect '+sid+' before retrying.');
   return {...row,sessionId:sid,requestId:q.requestId,selectionSource:choice.selectionSource,

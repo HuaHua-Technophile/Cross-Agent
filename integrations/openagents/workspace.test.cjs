@@ -117,3 +117,18 @@ test('live test rejects shared credentials before posting', async t=>{
     CROSS_AGENT_OA_OUTSIDER_BEARER:randomUUID()}),/distinct/);
   assert.ok(calls.every(c=>!c.body));
 });
+test('retry a stale read socket once, never replay a write', async t=>{
+  let reads=0, writes=0;
+  const stale=()=>new Error('closed',{cause:{code:'UND_ERR_SOCKET'}});
+  mock(t,({url,body})=>{
+    if(body){writes++;throw stale()}
+    if(url.pathname.endsWith('/me')){
+      if(!reads++)throw stale();
+      return me;
+    }
+    return ch;
+  });
+  await assert.rejects(workspace(reply,env),/connection failed/);
+  assert.equal(reads,2);
+  assert.equal(writes,1);
+});
