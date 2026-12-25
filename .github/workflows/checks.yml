@@ -1,4 +1,4 @@
-name: Windows build
+name: Windows build and release
 on:
   push:
   pull_request:
@@ -9,6 +9,9 @@ permissions:
 
 jobs:
   windows:
+    outputs:
+      release: ${{ steps.build.outputs.release }}
+      artifact: ${{ steps.build.outputs.name }}
     name: Test and package Windows CLI and adapters
     runs-on: windows-latest
     timeout-minutes: 12
@@ -39,3 +42,77 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+
+  release:
+    name: Publish stable GitHub Release
+    needs: windows
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.deleted == false && needs.windows.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Download tested Windows build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ needs.windows.outputs.artifact }}
+          path: bundle
+      - name: Verify tag, commit and checksums
+        working-directory: bundle
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          v="${GITHUB_REF_NAME#v}"
+          jq -e --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" --arg v "$v" '
+            .tag == $tag and .version == $v and .commit == $sha and
+            .products == ["Cross-Agent-Windows.zip","cross-agent-cli-\($v).tgz","cross-agent-workbuddy-\($v).tgz","cross-agent-raccoon-\($v).tgz"]' build.json
+          jq -r '.products[]' build.json | xargs sha256sum > ../expected.txt
+          cmp ../expected.txt SHA256SUMS.txt
+          unzip -tq Cross-Agent-Windows.zip
+      - name: Publish after verifying all six uploads
+        working-directory: bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          mapfile -t assets < <(jq -r '.products[]' build.json)
+          assets+=(SHA256SUMS.txt build.json)
+          state="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" | jq -r --arg tag "$tag" '.[]|select(.tag_name==$tag)|if .draft then "draft" else "published" end')"
+          if [[ "$state" == published ]]; then
+            echo "Release already published. Leaving existing assets unchanged."
+            exit 0
+          fi
+          if [[ "$state" == draft ]]; then
+            test "$(gh release view "$tag" --json body --jq .body | grep -Fc "<!-- build:$GITHUB_SHA -->")" = 1
+            gh release upload "$tag" "${assets[@]}" --clobber
+          else
+            {
+              echo "Windows · [下载安装包](https://github.com/$GH_REPO/releases/download/$tag/Cross-Agent-Windows.zip) · [安装说明](https://github.com/$GH_REPO/blob/$tag/README.md) · [English](https://github.com/$GH_REPO/blob/$tag/README.en.md)"
+              echo
+              if [[ "$tag" == v0.2.0 ]]; then
+                echo "### 模型与会话设置"
+                echo "- 主 Agent 可查询两款客户端提供的模型、思考档位和上下文窗口。"
+                echo "- 首次派单前，分别确认并保存每款产品的偏好。续聊沿用原会话设置。"
+                echo "- WorkBuddy 扩展升级至 1.1.0。升级前请退出客户端，用原版本安装器卸载旧扩展，再安装新版。"
+                echo
+              fi
+              echo "首次安装请使用 Cross-Agent-Windows.zip。三个 tgz 文件供按包安装，SHA256SUMS.txt 可校验文件，build.json 记录源码提交。"
+              echo
+              echo "<!-- build:$GITHUB_SHA -->"
+            } > ../notes.md
+            gh release create "$tag" --verify-tag --draft --title "Cross-Agent $tag" --notes-file ../notes.md --generate-notes "${assets[@]}"
+          fi
+          gh release view "$tag" --json assets > ../uploaded.json
+          jq -e '.assets | length == 6' ../uploaded.json
+          for file in "${assets[@]}"; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg name "$file" --arg digest "$digest" 'any(.assets[]; .name==$name and .digest==$digest)' ../uploaded.json
+          done
+          gh release edit "$tag" --draft=false --prerelease=false
+          gh release view "$tag" --json url,isDraft,isPrerelease --jq 'select((.isDraft or .isPrerelease)|not).url' >> "$GITHUB_STEP_SUMMARY"
