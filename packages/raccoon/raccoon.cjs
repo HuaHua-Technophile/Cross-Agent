@@ -160,7 +160,7 @@ function newChoice(){
 }
 if(!args.resume&&!args.acp)newChoice();
 const native=spawn(store.exe,[],{cwd,windowsHide:true,stdio:['pipe','pipe','pipe'],
-  env:{...process.env,BOX_AGENT_HOME:store.agentHome}});
+  env:{...require('./environment.cjs')(),BOX_AGENT_HOME:store.agentHome}});
 const pending=new Map(),sessions=new Map();
 const allowedMethods=new Set(['initialize','session/new','session/load','session/resume','session/close',
   'session/prompt','session/cancel','session/list']);

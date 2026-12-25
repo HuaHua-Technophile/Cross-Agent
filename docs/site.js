@@ -81,15 +81,16 @@ $('#next').onclick=()=>{
   $('#next').textContent=next?'← 返回首轮':'查看续聊 →';
 };
 const tabs=[...document.querySelectorAll('[data-target]')];
+const instruction=$('#commands').textContent;
 for(const button of tabs)button.onclick=()=>{
   const target=button.dataset.target;
   for(const b of tabs)b.setAttribute('aria-pressed',b===button);
-  $('#commands').textContent='node setup.cjs install '+target+'\nnode setup.cjs status';
-  $('#copy').textContent='复制命令';
+  $('#commands').textContent=instruction+(target==='all'?'':' 重点检查 '+(target==='workbuddy'?'WorkBuddy':'商汤小浣熊')+' 的兼容性和登录需求。');
+  $('#copy').textContent='复制指令';
 };
 let resetCopy;
 $('#copy').onclick=async()=>{
   try{await navigator.clipboard.writeText($('#commands').textContent);$('#copy').textContent='已复制'}
   catch{const range=document.createRange();range.selectNodeContents($('#commands'));getSelection().removeAllRanges();getSelection().addRange(range);$('#copy').textContent='请手动复制'}
-  clearTimeout(resetCopy);resetCopy=setTimeout(()=>$('#copy').textContent='复制命令',2400);
+  clearTimeout(resetCopy);resetCopy=setTimeout(()=>$('#copy').textContent='复制指令',2400);
 };

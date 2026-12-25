@@ -1,6 +1,6 @@
 {
   "name": "@cross-agent/workbuddy",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Tencent WorkBuddy desktop conversations for Windows",
   "license": "Apache-2.0",
   "main": "index.cjs",
@@ -32,7 +32,8 @@
     "workbuddy-extension/entry.js",
     "workbuddy-extension/extension.json",
     "workbuddy-extension/index.html",
-    "workbuddy-extension/service.cjs"
+    "workbuddy-extension/service.cjs",
+    "environment.cjs"
   ],
   "repository": {
     "type": "git",

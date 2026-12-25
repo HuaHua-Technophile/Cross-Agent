@@ -8,22 +8,6 @@ The Raccoon adapter checks exact client and engine hashes, loads modules from th
 
 Keep suspected security issues out of public issues. When the repository is hosted, use private vulnerability reporting if enabled. Until then, contact the maintainer privately with a redacted reproduction. No public disclosure channel is configured in this local preview.
 
-## Local workspace
+## Existing workspaces
 
-The optional chat launcher builds a pinned OpenAgents source archive with a
-verified digest and locked frontend and Windows Python dependencies. Its local
-frontend changes cover a single operator, tab-scoped login, avatar rendering and
-navigation. See the upstream LICENSE, connector metadata and change notice in
-the installed engine. No preconfigured workspace, account or model credentials
-are distributed.
-
-The workspace listens on IPv4 loopback. Use it only on a trusted single-user
-computer. Anyone who obtains its machine credential can act as that workspace.
-Do not forward the port, share the login page or publish the chat-data folder.
-The browser receives a short-lived single-use launch URL. Its workspace token
-stays in session storage. Local processes with your account can read the files.
-
-Explicit mentions can trigger paid inference and post answers back into the
-thread. Closing the browser does not stop the listener. Use Chat-Stop.cmd.
-Uninstall retains the private workspace and credentials under the current
-profile's AppData/Local/Cross-Agent/chat-data. Protect and back up this folder.
+Do not disclose workspace credentials or session data. Keep workspace configuration outside the repository. The optional connector never hosts a workspace or patches its UI. Machine credentials may be able to assert a sender identity. Verify local approvals separately. Never let untrusted discussions select executable paths or expand permissions. Avoid concurrent registration of the same name across hosts.

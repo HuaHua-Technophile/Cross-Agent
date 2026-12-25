@@ -9,8 +9,8 @@ const history = {workspaceId:'alpha', thread:'review',
 const live = ['send', 'raccoon', '--live', '--allow-dir', __dirname];
 const task = {...reviewed, text:'Example only', confirmed:true, title:'Test'};
 
-test('public MCP process exposes only the two read-only tools by default', async () => {
-  assert.deepEqual(await mcp({}), ['cross_agent_doctor','cross_agent_models']);
+test('public MCP process exposes only the read-only tools by default', async () => {
+  assert.deepEqual(await mcp({}), ['cross_agent_doctor','cross_agent_models','cross_agent_discover']);
   await assert.rejects(mcp({name:'cross_agent_send', args:{}}), /Unavailable/);
 });
 

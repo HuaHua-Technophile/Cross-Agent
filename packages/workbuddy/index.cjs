@@ -5,14 +5,14 @@ const {spawnSync}=require('node:child_process');
 const setup=require('./provision.cjs');
 function catalog(){
   if(!setup.inspect().installed)throw Error('Install the WorkBuddy extension first');
-  const result=spawnSync(process.execPath,[path.join(__dirname,'workbuddy-extension-client.cjs'),'models'],{encoding:'utf8',windowsHide:true,timeout:30000});
+  const result=spawnSync(process.execPath,[path.join(__dirname,'workbuddy-extension-client.cjs'),'models'],{encoding:'utf8',env:require('./environment.cjs')(),windowsHide:true,timeout:30000});
   const row=result.status===0?JSON.parse(result.stdout):null;
   if(!row?.ok||!row.catalog?.items?.length)throw Error('WorkBuddy catalog unavailable');
   return row.catalog;
 }
 function python(file,args,input=''){
   const result=spawnSync('python',['-I','-X','utf8','-B',path.join(__dirname,file),...args],{
-    windowsHide:true,encoding:'utf8',input,timeout:280000,maxBuffer:8*1024*1024
+    env:require('./environment.cjs')(),windowsHide:true,encoding:'utf8',input,timeout:280000,maxBuffer:8*1024*1024
   });
   if(result.status!==0)throw Error(result.error?.message||result.stderr.trim().split('\n').at(-1)||'WorkBuddy unavailable');
   return JSON.parse(result.stdout);

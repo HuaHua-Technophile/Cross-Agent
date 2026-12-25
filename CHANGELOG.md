@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Add local discovery for eight harnesses, CLI and MCP wake-up, and a packaged host guide.
+- Ship one self-contained CLI tarball plus two independent desktop adapters.
+- Add an explicitly opted-in Doubao CLI route. Desktop session visibility is unverified.
+- Connect existing OpenAgents workspaces. Remove the bundled deployment workflow, custom UI patches, graphical snapshots and chat launchers.
+- Recheck the live MCP directory and limit inherited credentials.
+
 ## 0.2.0
 
 - Query per-product models, supported thinking levels and context windows from CLI or MCP.

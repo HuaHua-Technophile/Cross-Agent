@@ -31,7 +31,7 @@ async function submit(packet){
       }
       if(!activated&&['ping','models'].includes(packet.op)&&Date.now()>until-21200&&fs.existsSync(file)){
         activated=true;
-        const child=spawn(exe,['workbuddy://cross-agent-local/'],{cwd:path.dirname(exe),windowsHide:true,stdio:'ignore'});
+        const child=spawn(exe,['workbuddy://cross-agent-local/'],{env:require('./environment.cjs')(),cwd:path.dirname(exe),windowsHide:true,stdio:'ignore'});
         child.unref();
       }
       await sleep(120);

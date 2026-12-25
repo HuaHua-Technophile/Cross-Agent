@@ -88,3 +88,5 @@ dialog::backdrop{background:#0005}.dialoghead{justify-content:space-between}.dia
 .surface{pointer-events:auto;overflow-x:hidden}
 @media(max-width:690px){.lens{border-radius:19px}.lens.body{top:calc(var(--top) + var(--head) + 8px)}}
 @media(max-width:420px){.demohead,.demobottom{padding-block:11px}.chat{padding-block:6px 16px}.terminal{padding-top:16px}.bubble{margin-top:14px}.intro p{line-height:1.75}.cta{margin-top:22px}}
+
+#commands{white-space:pre-wrap;overflow-wrap:anywhere}

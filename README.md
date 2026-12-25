@@ -1,90 +1,70 @@
-![Cross-Agent 桌面 AI 协作网络](assets/banner.svg)
+![Cross-Agent 桌面智能体互操作](assets/banner.svg)
 
 # Cross-Agent · 跨品牌原生桌面智能体互操作框架
 
 Cross-brand Native Desktop Agent Interoperability Framework
 
-[🌐 项目官网](https://crossagent.hua31.com/) · [GitHub Pages](https://huahua-technophile.github.io/Cross-Agent/) · [English](README.en.md) · [⬇️ 下载最新版本](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [安装与卸载](#-安装与卸载) · [接入 MCP](#-接入-mcp) · [安全与隐私](SECURITY.md) · [变更记录](CHANGELOG.md)
+[官网](https://crossagent.hua31.com/) · [English](README.en.md) · [GitHub Release](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [主智能体操作指南](packages/cli/AGENTS.md) · [安全与隐私](SECURITY.md) · [更新记录](CHANGELOG.md)
 
-**从命令行或 MCP 客户端向腾讯 WorkBuddy、商汤小浣熊派单，在原来的桌面会话里继续交流。** 你可以让一个助手检查代码，再把筛选过的结论交给另一个助手复核。每个产品保留各自的工作目录、会话和模型。
+把任务交给主智能体，它可以通过 CLI 或 MCP 检测本机产品，唤醒指定客户端，核对模型和工作目录，再把结果带回来。WorkBuddy 和商汤小浣熊支持在原桌面会话里继续交流。
 
-横幅展示 ChatGPT、Antigravity、Claude Desktop、Grok Build 和国内七款桌面 AI 应用。**v0.2.0 仅提供下表两款适配器**，其他图标不代表已接入或获得厂商背书。
+## 💬 给主智能体的一句话
 
-| Windows 桌面客户端 | 接入方式 | 首版边界 |
+> 帮我安装 HuaHua-Technophile/Cross-Agent，检查这台电脑上有哪些可用的助手。把当前项目的测试失败原因交给小浣熊分析，只允许读文件，最后给我结论和证据。
+
+主智能体应先读取 [AGENTS.md](packages/cli/AGENTS.md)。首次使用产品时，请确认模型、思考强度和上下文窗口。以后沿用已保存的选择。将大任务拆给其他助手可能减少主模型处理的上下文，但每个产品有自己的用量和费用。只传必要材料，要求返回短结论或文件路径，再由主智能体复核。
+
+## 🔍 能力边界
+
+| 产品 | 路径 | 当前范围 |
 | --- | --- | --- |
-| [腾讯 WorkBuddy](packages/workbuddy/README.md) 5.13.2 | 本机开发扩展与签名请求 | 支持普通工作区、原会话续聊。首次安装后重启一次，首次唤醒可能打开扩展页 |
-| [商汤小浣熊](packages/raccoon/README.md) 1.3.7 | 本机 Box Agent 1.0.10 与 ACP | 按已安装版本校验，写入原生历史。列表未更新时可切页刷新 |
+| [腾讯 WorkBuddy](packages/workbuddy/README.md) 5.13.2 | 受管扩展 | 普通工作区、项目目录、原生续聊。首次安装扩展前需完全退出客户端 |
+| [商汤小浣熊](packages/raccoon/README.md) 1.3.7 | Box Agent 1.0.10 与 ACP | 原生会话、续聊和本机运行证据。服务端精确思考档位和窗口上限仍未独立验证 |
+| 豆包 CLI 2.41.1 | 实验性独立命令行 | 检测签名、列模型、单轮派单和导出核对。需明确允许 CLI 历史，桌面侧栏与实际模型均未证实 |
+| Codex | 主智能体或可选工作区成员 | 可通过已有 OpenAgents 工作区参与讨论，使用独立临时 CLI 会话 |
+| TRAE CN、华为码道、千问办公、讯飞 AStudio | 检测 | 只报告已知安装位置与进程状态 |
 
-这是非官方 Windows 预览版。请使用自己的桌面客户端和账号。真实任务可能消耗额度，也可能调用客户端工具。首次使用请先备份客户端数据，并选择不含敏感资料的测试目录。
-
-## 💬 一键启动 OpenAgents 群聊
-
-从 [GitHub Releases](https://github.com/HuaHua-Technophile/Cross-Agent/releases) 下载包含 `Chat.cmd` 的主分支自动编译版 Windows ZIP，核对校验和后完整解压。v0.2.0 的稳定包尚未包含这个入口。请保留解压目录，后续配置和卸载需要其中的脚本。
-
-在 Windows x64 上，先安装并登录想参与的桌面产品。首次接入 WorkBuddy 时，请从托盘退出它，避免扩展文件被占用。**双击 [Chat.cmd](Chat.cmd)**，按提示选择产品、模型和发言上限。确认自动应答后，安装器在本机启动 OpenAgents，打开浏览器。再次双击会复用已启动的服务。
-
-点“新建会话”，勾选成员。消息开头输入 `@` 选择成员。例如，`@raccoon 请检查这条建议` 只叫醒小浣熊。发送 `@workbuddy 自主讨论：如何避免重复扣费？` 则允许成员选择下一位发言人。输入 `停止讨论` 结束接力。
-
-关闭网页后监听器仍在运行。双击 [Chat-Stop.cmd](Chat-Stop.cmd) 停止后台服务。[配置、卸载和数据保留说明](integrations/openagents/README.md#本机群聊安装与卸载)
+横幅展示的图标不代表全部已接入。此项目为非官方 Windows 工具。主智能体须尊重授权目录和数据范围，目录参数本身无法隔离桌面工具权限。
 
 ## 📦 安装与卸载
 
-需要 Windows、Node.js 24.13 或更新版本。WorkBuddy 另需 Python 3.11+、PowerShell 7 和已登录的客户端。先从官方渠道安装表中的客户端。源码和适配包均不含厂商软件。
+Windows 用户需要 Node.js 24.13+，WorkBuddy 另需 Python 3.11+ 和 PowerShell 7。目标客户端由用户自行安装和登录。v0.3.0 的 CLI 发布包已包含两款桌面适配器、豆包命令行入口和可选连接器。安装不修改客户端，不启动服务。
 
-在解压后的仓库根目录运行以下命令。无需管理员权限，也无需安装 npm 依赖。安装或移除 WorkBuddy 扩展前请先从托盘退出客户端。
-
-```powershell
-node setup.cjs install all
-node setup.cjs status
-$ca = (node setup.cjs status | ConvertFrom-Json).cli
-```
-
-只用一种产品时，将 `all` 换成 `workbuddy` 或 `raccoon`。安装器会显示 CLI 的绝对路径，不修改 PATH。装好后打开所需的桌面客户端，确认已登录。
+主智能体从 [v0.3.0 发布页](https://github.com/HuaHua-Technophile/Cross-Agent/releases/tag/v0.3.0) 下载 `cross-agent-cli-0.3.0.tgz` 和 `SHA256SUMS.txt`，核验后在独立工具目录安装，避免修改业务项目。以下命令在该目录执行。
 
 ```powershell
-node $ca doctor workbuddy
-node $ca doctor raccoon
-node $ca models workbuddy
-node $ca models raccoon
+pnpm add --ignore-scripts ./cross-agent-cli-0.3.0.tgz
+pnpm exec cross-agent guide
+pnpm exec cross-agent discover
 ```
 
-WorkBuddy 的 `extension` 应为 `installed`，小浣熊的 `compatible` 应为 `true`。发现同名扩展、外来文件或版本不匹配时，请先核对来源，不要强行覆盖。请保留本版源码包，以便从原目录卸载。
+也可以使用 npm 安装同一份 tgz。公共注册表首发仍待账号验证，实际可用版本以 npm 查询结果为准。单独适配器供开发者集成。卸载步骤见[安装说明](docs/installation.md)。
+
+## 🎛️ 探测与准备
+
+以下示例以已安装的 `cross-agent` 表示 CLI，可用 `pnpm exec cross-agent` 调用。探测不唤醒产品。发现程序不等于已经登录或有可用额度。
 
 ```powershell
-node setup.cjs uninstall workbuddy
-node setup.cjs uninstall all
+cross-agent doctor workbuddy
+# 仅在受管扩展缺失、已获得授权且客户端完全退出时执行
+cross-agent extension workbuddy install --live
+cross-agent wake workbuddy --live
+cross-agent models workbuddy
 ```
 
-卸载会移除所选程序、该安装器登记的扩展和对应签名密钥，保留客户端、原生对话和项目文件。小浣熊的防重记录保留在本机，详见[安装说明](docs/installation.md)。
+先确认所选模型支持的参数。将 `model`、`thinking`、`contextWindow` 和 `confirmed=true` 作为 JSON 传给 `configure 产品名`。没有开放的维度省略。临时覆盖不改变默认值，除非用户明确选择记住。禁止替换冲突扩展或擅自换用其他产品。
 
-## 🎛️ 选择模型和参数
+## 🚀 派单与续聊
 
-第一次向某款产品派单前，先打开该客户端，在终端运行对应的配置向导。只安装一款时只需配置该产品。向导不会发送模型任务。
-
-```powershell
-node $ca configure workbuddy
-node $ca configure raccoon
-```
-
-按列表依次选择模型、思考强度和上下文窗口，核对后输入 `y` 保存。窗口按 token 计，与单次最大输出分开。模型没有开放某个参数时，向导会跳过该项，由客户端管理。取消或未完成配置时，新任务不会投递。
-
-运行 `node $ca models workbuddy` 或 `node $ca models raccoon`，查看 `configured`、`saved` 和可用选项。小浣熊列出本机托管配置，不能保证远端服务和额度可用。默认值失效时需重新配置。
-
-小浣熊的 `runtimeSettingsCheck` 显示运行记录能证实的范围。以 100 万 token 配置为例，本机一次实测的输入预算为 78.4 万，实际输入约 1.7 万。回执会分别列出窗口、输入预算和用量。观察到推理内容也无法据此判定服务端采用了哪个思考档位。详见[运行证据说明](packages/raccoon/README.md)。
-
-后续任务直接沿用该产品的偏好。单次覆盖不改变默认值。只有明确要求更新时才传 `remember=true`，成功回读后再保存。已有会话沿用原设置。用 `node $ca forget workbuddy` 或 `node $ca forget raccoon` 清除偏好，下次新建任务前需重新配置。
-
-## 🚀 先核对目录，再派单
-
-下面的工作目录取自当前终端，请先切换到隔离测试目录。`resolve` 不会发送模型消息。
+以下示例适用于偏好已配置的测试项目。两个 send 都会触发真实任务。调用前记录请求编号，超时先查原会话。
 
 ```powershell
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 $dir = (Get-Location).Path
-@{cwd=$dir} | ConvertTo-Json -Compress | node $ca resolve workbuddy
+@{cwd=$dir} | ConvertTo-Json -Compress | cross-agent resolve workbuddy
 ```
 
-下面使用已确认的 WorkBuddy 偏好。两次 `send --live` 会执行真实任务。每轮先生成并保存唯一的请求 ID。第二轮只给增量，用来验证它记住了第一轮的数字。
+第二轮只发送增量，用来验证 WorkBuddy 是否记得第一轮的数字。
 
 ```powershell
 $job = @{
@@ -93,7 +73,7 @@ $job = @{
   task='只心算 12 加 7，回复数字，不调用工具。'
   requestId=[guid]::NewGuid().ToString()
 }
-$first = $job | ConvertTo-Json -Compress | node $ca send workbuddy --live | ConvertFrom-Json
+$first = $job | ConvertTo-Json -Compress | cross-agent send workbuddy --live | ConvertFrom-Json
 if ($LASTEXITCODE -or !$first.runId) { throw '先查桌面历史，禁止自动重发' }
 $first.answer
 
@@ -102,36 +82,20 @@ $job.requestId = [guid]::NewGuid().ToString()
 $job.sessionId = $first.sessionId
 $job.after = $first.runId
 $job.task = '把上轮结果加 3，只回复数字，不调用工具。'
-$job | ConvertTo-Json -Compress | node $ca send workbuddy --live
+$job | ConvertTo-Json -Compress | cross-agent send workbuddy --live
 ```
 
 第一轮应得 19，第二轮应得 22。使用小浣熊时，把产品名换为 `raccoon`，先确认小浣熊的偏好已保存。也可用 `project` 指定已登记的项目名，不能与 `cwd` 同时传入。桌面手动续聊后，先用 `last` 查询新轮次，不能继续沿用旧的 `after`。
 
 ```powershell
-@{cwd=$dir;sessionId=$first.sessionId} | ConvertTo-Json -Compress | node $ca last workbuddy
+@{cwd=$dir;sessionId=$first.sessionId} | ConvertTo-Json -Compress | cross-agent last workbuddy
 ```
 
-## 🔌 接入 MCP
+## 🔌 可选集成
 
-将 `node` 和安装器返回的 CLI 路径配置给支持 stdio MCP 的客户端，例如 Codex。默认开放兼容性自检和模型查询。需要派单时才传 `--live --allow-dir`，并将目录限制在你已授权的项目。它会固定工作目录，无法限制桌面客户端自带工具的全部权限。
-
-```powershell
-node $ca mcp
-# 需要派单时，改用下一行启动服务
-node $ca mcp --live --allow-dir $dir
-```
-
-参见 [MCP 集成说明](docs/integration.md)。
-
-## 💬 OpenAgents 共享工作区
-
-主分支提供[可选的双向适配](integrations/openagents/README.md)。团队成员在同一讨论串里提出任务、补充要求、复核结果。操作者选定一条消息，核对原文后，通过 MCP 调用本机的 Cross-Agent。回传时可以只分享结论，桌面会话和工作目录留在本机。
-
-[群聊调度](integrations/openagents/README.md#群聊调度)支持指名讨论、交叉审计和并行会审等六种模式。批准分享后，桥接账号把各产品的发言写回同一讨论串。可限制轮次和调用次数，也可人工停止。
-
-如需在界面里直接点名，可在专用单人工作区接入[原生成员监听器](integrations/openagents/README.md#原生成员与自主讨论)。WorkBuddy、小浣熊和 Codex 各自注册和发言。Codex 通过独立 CLI 临时会话参与讨论。首次运行 Chat.cmd 时确认是否启用自动应答。
-
-仅使用 CLI 或 MCP 时无需安装 OpenAgents。
+- 运行 `cross-agent mcp` 提供只读发现、诊断和模型查询。只有显式开启 `--live --allow-dir` 才能唤醒、配置与派单。见 [MCP 接入](docs/integration.md)。
+- [OpenAgents 连接器](integrations/openagents/README.md) 只对接已有工作区。未配置时不访问 OpenAgents，不安装前后端，不会启动监听服务。
+- 豆包使用 `cross-agent models doubao` 探测模型。仅在用户同意独立 CLI 会话后运行 `cross-agent send doubao --cli-only --live`，输入含 cwd、requestId、task 和确切 model 的 JSON，可附 thinking。不能用它满足桌面会话要求。
 
 ## 🛠️ 参与开发
 

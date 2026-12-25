@@ -1,10 +1,7 @@
 # @cross-agent/cli
 
-Before first dispatch, run `cross-agent configure PRODUCT` in a terminal. A standalone adapter accepts `configure` with JSON on stdin. Include the exact model, supported thinking level and context window, plus `confirmed: true`. Missing or invalid preferences stop new tasks. Continue existing sessions with their original bindings.
+Cross-Agent is a Windows bridge for a host agent. The audited CLI tarball includes the WorkBuddy and SenseTime Raccoon adapters. Installation runs no hooks and starts no services. Node.js 24.13+ is required. WorkBuddy also requires Python 3.11+ and PowerShell 7.
 
+Start with `cross-agent guide`, then `cross-agent discover`. Use `doctor`, `wake`, `models`, `configure`, `resolve`, `send` and `last` for a selected desktop product. Run `cross-agent mcp` for the default read-only stdio tools. Use `cross-agent mcp --live --allow-dir ABSOLUTE_PATH` only after granting access to that project.
 
-Windows command-line and stdio MCP host for the WorkBuddy and Raccoon adapters. Install at least one sibling adapter in the same project. Node.js 24.13+.
-
-Run `cross-agent doctor workbuddy` or `cross-agent doctor raccoon`. Commands `resolve`, `send --live` and `last` read one JSON object from stdin. The order is `cross-agent send workbuddy --live`. New requests need a UUID requestId, optional model, task, title and either cwd or project. For continuations, replace title with sessionId and after. Inspect real desktop history before retrying.
-
-`cross-agent mcp` runs an offline-capable stdio endpoint with diagnostics and model discovery. Enable real sends with `cross-agent mcp --live --allow-dir ABSOLUTE_PATH`. Live tasks may reach model providers and consume credits.
+The Doubao CLI route is opt-in and cannot verify desktop history. The optional OpenAgents connector uses an existing workspace and does not include the workspace application or SDK. Read the [project guide](https://github.com/HuaHua-Technophile/Cross-Agent) for details.

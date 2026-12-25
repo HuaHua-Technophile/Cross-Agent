@@ -13,8 +13,8 @@
 <link rel="canonical" href="https://crossagent.hua31.com/">
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <style>:root{color-scheme:only light;background:#e9effe}:root[data-theme=dark],:root[data-theme=oled]{color-scheme:only dark;background:#071129}:root[data-theme=oled]{background:black}</style>
-<link href="./site.css?v=2" rel="stylesheet">
-<script defer src="./site.js?v=2"></script>
+<link href="./site.css?v=3" rel="stylesheet">
+<script defer src="./site.js?v=3"></script>
 </head>
 <body>
 <div class="sky" aria-hidden="true"><canvas></canvas></div>
@@ -32,8 +32,8 @@
    <a class="version" href="https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest"><i></i> 最新版本 <b>·</b> Windows 预览版 ↗</a>
    <h1>Cross<span>-Agent</span></h1>
    <h2>跨品牌原生桌面智能体互操作框架</h2>
-   <p>通过 CLI 或 MCP 向 WorkBuddy 和商汤小浣熊派单，在原会话继续交流。主分支另提供 <a href="https://github.com/HuaHua-Technophile/Cross-Agent/tree/main/integrations/openagents">OpenAgents 共享工作区适配</a>。</p>
-   <div class="cta"><a class="primary" href="https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest/download/Cross-Agent-Windows.zip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载 ZIP</a><a class="secondary" href="#setup">安装指南 ↓</a></div>
+   <p>通过 CLI 或 MCP 向 WorkBuddy 和商汤小浣熊派单，在原会话继续交流。需要共享讨论时，可连接已有的 <a href="https://github.com/HuaHua-Technophile/Cross-Agent/tree/main/integrations/openagents">OpenAgents 工作区</a>。</p>
+   <div class="cta"><a class="primary" href="https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>GitHub Release</a><a class="secondary" href="#setup">主智能体接入 ↓</a></div>
   </div>
   <div class="demo">
     <div class="demohead"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><span>会话演示</span><span>01 / 02</span></div>
@@ -51,17 +51,16 @@
    <article><img src="./raccoon.svg" alt=""><div><h3>商汤小浣熊</h3><small>1.3.7 · Box Agent 1.0.10</small></div><p>通过本机 ACP 进程执行任务，结果写入桌面会话。客户端升级后需重新检查兼容性，侧栏未更新时可切换页面。</p><a href="https://github.com/HuaHua-Technophile/Cross-Agent/tree/main/packages/raccoon">查看小浣熊适配器 ↗</a></article>
   </div>
  </section>
- <section id="setup"><div class="kicker">02 / QUICK START</div><h2>安装与自检</h2>
-  <p>先安装 Node.js 24.13+。使用 WorkBuddy 还需要 Python 3.11+ 和 PowerShell 7。请先备份本地数据，从托盘退出 WorkBuddy，再在解压目录中打开 PowerShell。</p>
-  <div class="tabs" role="group" aria-label="选择适配器"><button data-target="all" aria-pressed="true">全部安装</button><button data-target="workbuddy" aria-pressed="false">WorkBuddy</button><button data-target="raccoon" aria-pressed="false">小浣熊</button></div>
-  <div class="snippet"><button id="copy" aria-live="polite">复制命令</button><pre><code id="commands">node setup.cjs install all
-node setup.cjs status</code></pre></div>
-  <p>打开已登录的客户端，首次派单前需配置模型、思考强度和上下文窗口。按 <a href="https://github.com/HuaHua-Technophile/Cross-Agent#-安装与卸载">README</a> 运行自检。请保留解压目录，卸载时需使用同一版本。<a href="https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest/download/SHA256SUMS.txt">下载校验值 ↗</a></p>
+ <section id="setup"><div class="kicker">02 / QUICK START</div><h2>交给主智能体安装</h2>
+  <p>复制下面的指令给 Codex 或其他主智能体。只需一份 CLI 包即可探测本机产品，不会安装 OpenAgents 或启动后台服务。</p>
+  <div class="tabs" role="group" aria-label="选择适配器"><button data-target="all" aria-pressed="true">检测全部</button><button data-target="workbuddy" aria-pressed="false">WorkBuddy</button><button data-target="raccoon" aria-pressed="false">小浣熊</button></div>
+  <div class="snippet"><button id="copy" aria-live="polite">复制指令</button><pre><code id="commands">请从 GitHub 的 HuaHua-Technophile/Cross-Agent 最新正式版安装经校验的 CLI 包。读取 cross-agent guide，执行 cross-agent discover，报告可用产品，先不派单。</code></pre></div>
+  <p>Windows 需 Node.js 24.13+。WorkBuddy 还需 Python 3.11+ 和 PowerShell 7。豆包仅提供可选 CLI 路径，桌面侧栏尚未验证。<a href="https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/packages/cli/AGENTS.md">主智能体调度指南 ↗</a></p>
  </section>
  <section id="faq"><div class="kicker">03 / FAQ</div><h2>常见问题</h2>
   <details><summary>模型额度与文件权限</summary><p>下载和自检不会提交模型任务。真实派单会使用桌面端账号，可能消耗额度。目录参数不提供系统级隔离，请先在测试目录中验证。</p></details>
-  <details><summary>接入 Codex 和其他 MCP 客户端</summary><p>将统一 CLI 作为 stdio 服务启动。默认只提供自检，真实派单需显式开启并指定授权目录。<a href="https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/docs/integration.md">查看 MCP 配置 ↗</a></p></details>
-  <details><summary>停止派单与卸载</summary><p>先结束所有任务并退出客户端，回到解压目录运行 <code>node setup.cjs uninstall all</code>。卸载会保留原生聊天和项目文件。遇到冲突时，先查看<a href="https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/docs/installation.md">安装说明</a>，不要强行覆盖。</p></details>
+  <details><summary>接入 Codex 和其他 MCP 客户端</summary><p>将统一 CLI 作为 stdio 服务启动。默认提供探测、自检和模型查询，真实派单需显式开启并指定授权目录。<a href="https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/docs/integration.md">查看 MCP 配置 ↗</a></p></details>
+  <details><summary>停止派单与卸载</summary><p>让主智能体先确认任务结束，按需移除受管扩展，再用原包管理器卸载 CLI。卸载会保留原生聊天和项目文件。遇到冲突时，先查看<a href="https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/docs/installation.md">安装说明</a>，不要强行覆盖。</p></details>
  </section>
  <footer><span>Cross-Agent · Apache-2.0 · 非官方项目</span><a href="https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/README.en.md">English docs ↗</a><a href="https://hua31.com/">HUAHUA ↗</a></footer>
 </div></main>

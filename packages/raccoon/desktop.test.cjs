@@ -251,6 +251,8 @@ test('CLI sends the previous turn, guards --after and waits for a native close a
     const cp=require('node:child_process'), original=cp.spawn;
     cp.spawn=(exe,args,options)=>{
       if(!exe.endsWith('box-agent-acp.exe'))throw Error('Unexpected process');
+      if(options.env.STUB_NO_ACK!==undefined)throw Error("Host environment leaked");
+      options.env.STUB_NO_ACK=process.env.STUB_NO_ACK;
       return original(process.execPath,[${JSON.stringify(child)}],options);
     };
   `);

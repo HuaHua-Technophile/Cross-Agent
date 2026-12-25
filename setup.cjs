@@ -42,7 +42,7 @@ function checkInstall(dest,src){
   }
   return true;
 }
-function put(dest,src,chatOwner){
+function put(dest,src){
   fs.mkdirSync(dest);
   const files={},created=[];
   try{
@@ -52,7 +52,7 @@ function put(dest,src,chatOwner){
       fs.copyFileSync(path.join(src,name),out,fs.constants.COPYFILE_EXCL);
       created.push(out);files[name]=hash(out);
     }
-    fs.writeFileSync(path.join(dest,marker),JSON.stringify({owner:'cross-agent/1',instance:crypto.randomUUID(),chatOwner,files}),{flag:'wx'});
+    fs.writeFileSync(path.join(dest,marker),JSON.stringify({owner:'cross-agent/1',files}),{flag:'wx'});
   }catch(e){
     for(const file of created.reverse())fs.unlinkSync(file);
     for(const p of [path.join(dest,'workbuddy-extension'),dest])empty(p);
@@ -65,7 +65,7 @@ function remove(dest,src){
   for(const name of [...sourceFiles(src),marker])fs.unlinkSync(path.join(dest,name));
   empty(path.join(dest,'workbuddy-extension'));empty(dest);
 }
-function manage(action,target,profile=os.homedir(),chatOwner){
+function manage(action,target,profile=os.homedir()){
   if(!['install','uninstall','status'].includes(action)||![...adapters,'all'].includes(target))
     throw Error('Usage: node setup.cjs install|uninstall|status workbuddy|raccoon|all');
   const names=target==='all'?adapters:[target];
@@ -87,7 +87,7 @@ function manage(action,target,profile=os.homedir(),chatOwner){
     try{
       for(const n of ['cli',...names]){
         if(existing[n])continue;
-        put(dest(n),src(n),chatOwner);report.changed.push(n);
+        put(dest(n),src(n));report.changed.push(n);
       }
       if(names.includes('workbuddy'))report.extension=wb.install(profile);
     }catch(e){
@@ -105,26 +105,11 @@ function manage(action,target,profile=os.homedir(),chatOwner){
   if(action==='install')report.next=names.map(agent=>['node',report.cli,'configure',agent]);
   return report;
 }
-function identity(profile,name,chatOwner){
-  if(!['cli',...adapters].includes(name))throw Error('Invalid product');
-  const report=manage('status','all',profile);
-  const dir=path.join(path.dirname(path.dirname(report.cli)),name);
-  if(!checkInstall(dir,path.join(__dirname,'packages',name)))return null;
-  const file=path.join(dir,marker);
-  if(chatOwner&&JSON.parse(fs.readFileSync(file)).chatOwner!==chatOwner)throw Error('Adapter ownership changed. Preserved: '+name);
-  const id=hash(file);
-  if(name!=='workbuddy')return id;
-  if(!wb.inspect(profile).installed)throw Error('WorkBuddy extension missing.');
-  return id+':'+hash(path.join(wb.locations(profile).ext,'.cross-agent-owner.json'));
-}
-if(require.main===module&&process.argv[2]==='chat'){
-  require('./integrations/openagents/chat-setup.cjs').main(process.argv.slice(3))
-    .then(r=>console.log(JSON.stringify(r,null,2))).catch(e=>{console.error(e.message);process.exitCode=1});
-}else if(require.main===module){
+if(require.main===module){
   try{
     const [action,target='all']=process.argv.slice(2);
     if(process.platform!=='win32'&&action!=='status')throw Error('Windows only');
     console.log(JSON.stringify(manage(action,target),null,2));
   }catch(e){console.error(e.message);process.exitCode=1}
 }
-module.exports={manage,identity};
+module.exports={manage};

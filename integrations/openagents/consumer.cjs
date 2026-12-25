@@ -8,7 +8,7 @@ const {createHash} = require('node:crypto');
 const {spawn} = require('node:child_process');
 const {createInterface} = require('node:readline');
 
-const cli = path.resolve(__dirname, '../../packages/cli/index.cjs');
+const cli = fs.existsSync(path.join(__dirname,'../index.cjs')) ? path.resolve(__dirname,'../index.cjs') : path.resolve(__dirname,'../../packages/cli/index.cjs');
 const protocolVersion = '2025-06-18';
 const string = value => typeof value === 'string' && value.trim() && !value.includes('\0');
 
@@ -98,7 +98,7 @@ async function mcp({name, args, dir}) {
     }
     write({method:'notifications/initialized'});
     const tools = (await request('tools/list', {})).tools.map(tool => tool.name);
-    if (!dir && tools.some(tool => !['cross_agent_doctor','cross_agent_models'].includes(tool))) {
+    if (!dir && tools.some(tool => !['cross_agent_doctor','cross_agent_models','cross_agent_discover'].includes(tool))) {
       throw Error('Unexpected write capability.');
     }
     if (!name) return tools;

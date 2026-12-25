@@ -7,10 +7,41 @@ const products=['workbuddy','raccoon'];
 const fields=['task','title','project','cwd','sessionId','after','requestId','model','thinking','contextWindow','remember','confirmed'];
 function load(name){
   if(!products.includes(name))throw Error('Choose workbuddy or raccoon');
-  const folder=path.join(__dirname,'..',name);
+  const folder=path.join(__dirname,fs.existsSync(path.join(__dirname,'adapters'))?'adapters':'..',name);
   if(fs.existsSync(path.join(folder,'package.json'))&&require(path.join(folder,'package.json')).name==='@cross-agent/'+name)
     return require(path.join(folder,'index.cjs'));
   try{return require('@cross-agent/'+name)}catch{throw Error('Missing adapter: '+name)}
+}
+function discover(){
+  return require('./discovery.cjs').discover();
+}
+function wake(agent){
+  if(!products.includes(agent))throw Error('Unsupported wake target');
+  const r=require('node:child_process').spawnSync(process.execPath,[path.join(__dirname,'desktop.cjs'),agent],
+    {env:require('./desktop.cjs').environment(),encoding:'utf8',windowsHide:true,timeout:55000});
+  if(r.status!==0)throw Error('Wake unconfirmed. Check the installation and publisher.');
+  return JSON.parse(r.stdout);
+}
+function extension(agent,action,flag){
+  if(agent!=='workbuddy'||flag!=='--live'||!['install','uninstall'].includes(action))
+    throw Error('Use extension workbuddy install|uninstall --live');
+  if(process.platform!=='win32')throw Error('Requires Windows');
+  const r=require('node:child_process').spawnSync('pwsh.exe',['-NoProfile','-NonInteractive','-Command',
+    "if(Get-Process -Name WorkBuddy-app -ErrorAction Ignore){exit 1}"],{env:require('./desktop.cjs').environment(),windowsHide:true,timeout:15000});
+  if(r.status!==0)throw Error('WorkBuddy must be closed before changing the extension.');
+  return load(agent).run(action);
+}
+function integration(command,args){
+  const allowed=['check','listen','workspace','consumer','group'];
+  if(!allowed.includes(command))throw Error('Choose check, listen, workspace, consumer or group.');
+  const dir=fs.existsSync(path.join(__dirname,'openagents'))?path.join(__dirname,'openagents'):
+    path.resolve(__dirname,'../../integrations/openagents');
+  const connect=command==='check'||command==='listen';
+  const file=path.join(dir,(connect?'connect':command)+'.cjs');
+  if(!fs.existsSync(file))throw Error('Missing optional connector. Use the CLI release package or source checkout.');
+  const child=require('node:child_process').spawnSync(process.execPath,[file,...(connect?[command]:[]),...args],
+    {stdio:'inherit',windowsHide:true});
+  if(child.status!==0)process.exitCode=child.status||1;
 }
 function execute(action,name,q={},live=false){
   if(!['doctor','models','configure','forget','resolve','send','last'].includes(action))throw Error('Unknown action');
@@ -19,15 +50,29 @@ function execute(action,name,q={},live=false){
   if(action!=='configure'&&Object.hasOwn(q,'confirmed'))throw Error('Use a separate configure action');
   if(action==='send'&&(!live||!q.task||q.task.length>12000||!q.requestId||!!q.after!==!!q.sessionId||
       (q.sessionId?!!q.title:!q.title||q.title.length>64)))throw Error('Require --live, requestId, task and either title or sessionId + after');
-  return load(name).run(action,q,live);
+  const adapter=load(name);
+  if(action==='send'){
+    if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(q.requestId)||
+       (q.cwd!==undefined)===(q.project!==undefined)||q.cwd!==undefined&&(!path.isAbsolute(q.cwd)||!fs.statSync(q.cwd).isDirectory()))
+      throw Error('Require a UUID requestId and one absolute directory or project.');
+    const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+    if(q.project?.startsWith('-')||q.sessionId&&(!uuid.test(q.sessionId)||
+      !(name==='workbuddy'?/^[0-9a-f]{32}$/:uuid).test(q.after)))throw Error('Invalid project or native turn.');
+    wake(name);
+  }
+  return adapter.run(action,q,live);
 }
 function server({live=false,cwd}={}){
   const root=cwd&&fs.realpathSync.native(cwd);
   if(live&&(!cwd||!path.isAbsolute(cwd)||!fs.statSync(root).isDirectory()))throw Error('Live MCP requires one absolute --allow-dir');
+  const allowed=live?fs.statSync(root,{bigint:true}):null;
   const properties={agent:{type:'string',enum:products}};
   const tools=[{name:'cross_agent_doctor',description:'Check desktop compatibility. No dispatch.',inputSchema:{type:'object',properties,required:['agent'],additionalProperties:false}}];
   tools.push({...tools[0],name:'cross_agent_models',description:'List native model options, thinking levels, context windows in tokens and saved preferences. May wake the extension, never sends a prompt.'});
+  tools.push({name:'cross_agent_discover',description:'Probe known local harnesses without launching apps or sending tasks.',
+    inputSchema:{type:'object',properties:{},additionalProperties:false}});
   if(live){
+    tools.push({...tools[0],name:'cross_agent_wake',description:'Wake one authorized native desktop product. Never sends a task.'});
     tools.push({name:'cross_agent_configure',description:'Save defaults only after user confirms model, thinking level and context length. Read cross_agent_models first. Never sends a prompt.',
       inputSchema:{type:'object',additionalProperties:false,properties:{...properties,model:{type:'string'},thinking:{type:'string'},contextWindow:{type:'integer',minimum:1},confirmed:{type:'boolean',const:true}},required:['agent','model','confirmed']}});
     const extra=Object.fromEntries(['task','title','sessionId','after','requestId','model'].map(k=>[k,{type:'string'}]));
@@ -45,10 +90,16 @@ function server({live=false,cwd}={}){
     else if(msg.method==='tools/call'){
       try{
         const tool=tools.find(t=>t.name===msg.params?.name);
-        const args=msg.params?.arguments;
-        if(!tool||!args||Object.keys(args).some(k=>!Object.hasOwn(tool.inputSchema.properties,k)))throw Error('Unsupported tool or parameters');
+        const args=msg.params?.arguments===undefined?{}:msg.params.arguments;
+        if(!tool||!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(tool.inputSchema.properties,k)))throw Error('Unsupported tool or parameters');
+        if(tool.inputSchema.required?.some(k=>!Object.hasOwn(args,k)))throw Error('Missing required field');
+        if(tool.name==='cross_agent_send'){
+          const current=fs.statSync(root,{bigint:true});
+          if(path.relative(root,fs.realpathSync.native(root))||!current.isDirectory()||
+             current.dev!==allowed.dev||current.ino!==allowed.ino)throw Error('Authorized directory changed');
+        }
         const {agent,...params}=args;
-        const result=tool.name==='cross_agent_doctor'?execute('doctor',agent):tool.name==='cross_agent_models'?execute('models',agent):tool.name==='cross_agent_configure'?execute('configure',agent,params):execute('send',agent,{...params,cwd:root},live);
+        const result=tool.name==='cross_agent_discover'?discover():tool.name==='cross_agent_wake'?wake(agent):tool.name==='cross_agent_doctor'?execute('doctor',agent):tool.name==='cross_agent_models'?execute('models',agent):tool.name==='cross_agent_configure'?execute('configure',agent,params):execute('send',agent,{...params,cwd:root},live);
         response.result={content:[{type:'text',text:JSON.stringify(result)}]};
       }catch(error){
         response.result={isError:true,content:[{type:'text',text:error.message?.startsWith('SETUP_REQUIRED')?'SETUP_REQUIRED: call cross_agent_models, confirm the three choices with the user, then call cross_agent_configure. No task sent.':'Unconfirmed. Check local adapter and native history. Do not resubmit.'}]};
@@ -80,7 +131,24 @@ async function wizard(agent){
 }
 function main(argv){
   const [action,agent,flag]=argv;
-  if(!action||action==='--help')return console.log('cross-agent doctor|resolve|send|last workbuddy|raccoon [--live]   (JSON stdin)\ncross-agent models|configure|forget workbuddy|raccoon\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH]');
+  if(!action||action==='--help')return console.log('cross-agent discover | guide | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao | send doubao --cli-only --live\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH]\ncross-agent openagents check|listen|workspace|consumer|group');
+  const print=value=>console.log(JSON.stringify(value));
+  if(action==='--version'&&argv.length===1)return console.log(version);
+  if(action==='guide'&&argv.length===1)return console.log(fs.readFileSync(path.join(__dirname,'AGENTS.md'),'utf8'));
+  if(action==='discover'&&argv.length===1)return print(discover());
+  if(action==='wake'&&argv.length===3&&flag==='--live')return print(wake(agent));
+  if(action==='extension'&&argv.length===4)return print(extension(agent,flag,argv[3]));
+  if(action==='openagents')return integration(agent,argv.slice(2));
+  const input=()=>{
+    try{return JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,''))}
+    catch{throw Error('Expected one JSON request on stdin.')}
+  };
+  if(agent==='doubao'){
+    if(['doctor','models'].includes(action)&&argv.length===2)return print(require('./doubao.cjs').run(action,{},false));
+    if(action==='send'&&argv.length===4&&new Set(argv.slice(2)).size===2&&argv.includes('--live')&&argv.includes('--cli-only'))
+      return print(require('./doubao.cjs').run(action,input(),true));
+    throw Error('Doubao CLI history only. Require explicit --cli-only --live for send.');
+  }
   if(action==='mcp'){
     if(argv.length!==1&&!(argv.length===4&&agent==='--live'&&flag==='--allow-dir'))throw Error('Invalid MCP arguments');
     const handle=server({live:agent==='--live',cwd:argv[3]});
@@ -92,7 +160,7 @@ function main(argv){
   }
   if(argv.length>3||flag&&flag!=='--live')throw Error('Unexpected arguments');
   if(action==='configure'&&process.stdin.isTTY)return wizard(agent).catch(e=>{console.error(e.message);process.exitCode=1});
-  const data=['configure','resolve','send','last'].includes(action)?JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,'')):{};
+  const data=['configure','resolve','send','last'].includes(action)?input():{};
   console.log(JSON.stringify(execute(action,agent,data,flag==='--live')));
 }
 if(require.main===module)try{main(process.argv.slice(2))}catch(e){console.error(e.message);process.exitCode=1}

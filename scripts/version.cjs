@@ -16,8 +16,6 @@ function stamp(dir,version){
     pkg.version=version;
     write(file,JSON.stringify(pkg,null,2)+'\n');
   }
-  for(const file of ['README.md','README.en.md','docs/installation.md'])
-    write(file,read(file).replaceAll(previous,version));
 }
 function materialize(version,callback){
   if(!version)return callback(process.cwd(),'HEAD');

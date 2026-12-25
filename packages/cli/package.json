@@ -1,7 +1,7 @@
 {
   "name": "@cross-agent/cli",
-  "version": "0.2.0",
-  "description": "Cross-Agent desktop AI orchestration CLI and MCP server",
+  "version": "0.3.0",
+  "description": "Discover and dispatch Windows desktop agents via CLI and MCP, with an optional existing-workspace connector",
   "license": "Apache-2.0",
   "main": "index.cjs",
   "engines": {
@@ -17,12 +17,19 @@
     "desktop-automation",
     "workbuddy",
     "raccoon",
-    "multi-agent"
+    "multi-agent",
+    "agent-interoperability",
+    "doubao",
+    "openagents"
   ],
   "files": [
     "LICENSE",
     "README.md",
-    "index.cjs"
+    "index.cjs",
+    "desktop.cjs",
+    "discovery.cjs",
+    "doubao.cjs",
+    "AGENTS.md"
   ],
   "repository": {
     "type": "git",

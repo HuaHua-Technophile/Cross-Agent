@@ -69,11 +69,11 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           jq -e --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" --arg v "$v" '
             .tag == $tag and .version == $v and .commit == $sha and
-            .products == ["Cross-Agent-Windows.zip","cross-agent-cli-\($v).tgz","cross-agent-workbuddy-\($v).tgz","cross-agent-raccoon-\($v).tgz"]' build.json
+            .products == ["cross-agent-cli-\($v).tgz","cross-agent-workbuddy-\($v).tgz","cross-agent-raccoon-\($v).tgz"]' build.json
           jq -r '.products[]' build.json | xargs sha256sum > ../expected.txt
           cmp ../expected.txt SHA256SUMS.txt
-          unzip -tq Cross-Agent-Windows.zip
-      - name: Publish after verifying all six uploads
+          for file in *.tgz; do tar -tzf "$file" > /dev/null; done
+      - name: Publish after verifying all five uploads
         working-directory: bundle
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,23 +94,18 @@ jobs:
             gh release upload "$tag" "${assets[@]}" --clobber
           else
             {
-              echo "Windows · [下载安装包](https://github.com/$GH_REPO/releases/download/$tag/Cross-Agent-Windows.zip) · [安装说明](https://github.com/$GH_REPO/blob/$tag/README.md) · [English](https://github.com/$GH_REPO/blob/$tag/README.en.md)"
+              echo "主智能体安装 [Cross-Agent CLI](https://github.com/$GH_REPO/releases/download/$tag/cross-agent-cli-$v.tgz) · [调度指南](https://github.com/$GH_REPO/blob/$tag/packages/cli/AGENTS.md) · [English](https://github.com/$GH_REPO/blob/$tag/README.en.md)"
               echo
-              if [[ "$tag" == v0.2.0 ]]; then
-                echo "### 模型与会话设置"
-                echo "- 主 Agent 可查询两款客户端提供的模型、思考档位和上下文窗口。"
-                echo "- 首次派单前，分别确认并保存每款产品的偏好。续聊沿用原会话设置。"
-                echo "- WorkBuddy 扩展升级至 1.1.0。升级前请退出客户端，用原版本安装器卸载旧扩展，再安装新版。"
-                echo
-              fi
-              echo "首次安装请使用 Cross-Agent-Windows.zip。三个 tgz 文件供按包安装，SHA256SUMS.txt 可校验文件，build.json 记录源码提交。"
+              echo "CLI 包已包含 WorkBuddy、小浣熊适配器和可选的已有 OpenAgents 工作区连接器。两个独立适配包供按需集成。请先核对 SHA256SUMS.txt。"
+              echo
+              echo '持有已授权任务的主智能体可运行 `cross-agent discover` 发现本机产品。安装不会启动客户端或后台服务。'
               echo
               echo "<!-- build:$GITHUB_SHA -->"
             } > ../notes.md
             gh release create "$tag" --verify-tag --draft --title "Cross-Agent $tag" --notes-file ../notes.md --generate-notes "${assets[@]}"
           fi
           gh release view "$tag" --json assets > ../uploaded.json
-          jq -e '.assets | length == 6' ../uploaded.json
+          jq -e '.assets | length == 5' ../uploaded.json
           for file in "${assets[@]}"; do
             digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
             jq -e --arg name "$file" --arg digest "$digest" 'any(.assets[]; .name==$name and .digest==$digest)' ../uploaded.json

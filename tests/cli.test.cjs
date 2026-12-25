@@ -4,10 +4,10 @@ const rpc=(handle,method,params={})=>handle({id:1,jsonrpc:'2.0',method,params});
 test('MCP defaults to read-only and refuses directory overrides',()=>{
   const doc=server();
   assert.equal(rpc(doc,'initialize').result.protocolVersion,'2025-06-18');
-  assert.deepEqual(rpc(doc,'tools/list').result.tools.map(t=>t.name),['cross_agent_doctor','cross_agent_models']);
+  assert.deepEqual(rpc(doc,'tools/list').result.tools.map(t=>t.name),['cross_agent_doctor','cross_agent_models','cross_agent_discover']);
   assert.ok(rpc(doc,'tools/call',{name:'cross_agent_send',arguments:{}}).result.isError);
   const live=server({live:true,cwd:__dirname});
-  assert.equal(rpc(live,'tools/list').result.tools.length,4);
+  assert.equal(rpc(live,'tools/list').result.tools.length,6);
   assert.ok(rpc(live,'tools/call',{name:'cross_agent_send',arguments:{agent:'workbuddy',cwd:'other'}}).result.isError);
   assert.throws(()=>server({live:true}),/allow-dir/);
   assert.equal(doc({jsonrpc:'2.0',method:'notifications/initialized'}),undefined);
@@ -33,4 +33,44 @@ test('Extension rejects foreign workspace, stale or invalid commands without inv
     await assert.rejects(perform(mock,{...req,...change}));
   assert.equal(calls,0);
   await perform(mock,req);assert.equal(calls,1);
+});
+test('MCP discovery accepts omitted arguments and refuses unknown fields',t=>{
+  const mod=require('../packages/cli/discovery.cjs');
+  t.mock.method(mod,'discover',()=>({products:[]}));
+  const call=params=>rpc(server(),'tools/call',{name:'cross_agent_discover',...params}).result;
+  assert.deepEqual(JSON.parse(call({}).content[0].text),{products:[]});
+  assert.equal(call({arguments:{command:'foreign'}}).isError,true);
+});
+test('directory drift and invalid checkpoints stop before waking the client',t=>{
+  const fs=require('node:fs'),cp=require('node:child_process');
+  const handle=server({live:true,cwd:__dirname});
+  const wake=t.mock.method(cp,'spawnSync',()=>{throw Error('Unexpected wake')});
+  t.mock.method(fs.realpathSync,'native',()=>require('node:path').dirname(__dirname));
+  const args={requestId:require('node:crypto').randomUUID(),task:'fixture',title:'test'};
+  assert.equal(rpc(handle,'tools/call',{name:'cross_agent_send',arguments:{agent:'workbuddy',...args}}).result.isError,true);
+  assert.throws(()=>execute('send','workbuddy',{...args,project:'--foreign'},true));
+  assert.equal(wake.mock.callCount(),0);
+});
+test('child processes do not receive connector credentials',t=>{
+  const k='CROSS_AGENT_OA_TOKEN',previous=process.env[k];
+  process.env[k]='fixture';
+  t.after(()=>{if(previous===undefined)delete process.env[k];else process.env[k]=previous});
+  for(const env of [require('../packages/cli/desktop.cjs').environment,require('../packages/raccoon/environment.cjs'),require('../packages/workbuddy/environment.cjs')])
+    assert.equal(env()[k],undefined);
+});
+test('the assembled agent CLI has no OpenAgents server or installer and needs no platform SDK',t=>{
+  const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
+  const tmp=fs.mkdtempDisposableSync(path.join(require('node:os').tmpdir(),'cross-standalone-'));
+  t.after(()=>tmp.remove());
+  require('../scripts/pack.cjs').assemble(path.join(__dirname,'..'),tmp.path);
+  const files=fs.readdirSync(tmp.path,{recursive:true}).map(x=>x.replaceAll('\\','/'));
+  assert.ok(!files.some(f=>/server\.py|chat-(setup|host)|\.cmd$|bootstrap|workspace-client\.js|\.exe$/.test(f)));
+  for(const f of ['adapters/raccoon/index.cjs','adapters/workbuddy/index.cjs','openagents/connect.cjs','AGENTS.md'])
+    assert.ok(files.includes(f));
+  const cli=path.join(tmp.path,'index.cjs');
+  const run=(args)=>cp.spawnSync(process.execPath,[cli,...args],{cwd:tmp.path,windowsHide:true,env:{...process.env,CROSS_AGENT_OA_TOKEN:'',CROSS_AGENT_OA_BEARER:''},encoding:'utf8'});
+  assert.match(run(['guide']).stdout,/discover/);
+  assert.notEqual(run(['openagents','check']).status,0);
+  assert.notEqual(run(['send','doubao','--live']).status,0);
+  assert.notEqual(run(['send','doubao','--cli-only']).status,0);
 });

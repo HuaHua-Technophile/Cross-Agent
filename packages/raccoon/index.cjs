@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {spawnSync}=require('node:child_process');
 function invoke(args,input=''){
   const r=spawnSync(process.execPath,[path.join(__dirname,'raccoon.cjs'),...args],{
-    input,encoding:'utf8',windowsHide:true,timeout:args.includes('--ask')?630000:180000,maxBuffer:8*1024*1024});
+    input,encoding:'utf8',env:require('./environment.cjs')(),windowsHide:true,timeout:args.includes('--ask')?630000:180000,maxBuffer:8*1024*1024});
   // Exit 2 still carries the completed turn. Save its receipt before rejecting.
   if(r.status===2&&args.includes('--ask')){
     const failed=JSON.parse(r.stdout);
@@ -23,7 +23,7 @@ function run(action,q={},live=false){
   if(action==='send'&&!q.sessionId&&live&&!preferences.saved())throw Error('SETUP_REQUIRED: configure this adapter first');
   if(action==='send'&&!live)throw Error('Require --live');
 
-  if(action==='doctor')return JSON.parse(spawnSync(process.execPath,[path.join(__dirname,'raccoon.cjs'),'--compat'],{encoding:'utf8',windowsHide:true,timeout:30000}).stdout||'{"compatible":false}');
+  if(action==='doctor')return JSON.parse(spawnSync(process.execPath,[path.join(__dirname,'raccoon.cjs'),'--compat'],{encoding:'utf8',env:require('./environment.cjs')(),windowsHide:true,timeout:30000}).stdout||'{"compatible":false}');
 
   if(!['resolve','send','last'].includes(action))throw Error('Unknown action');
   if((q.cwd!==undefined)===(q.project!==undefined))throw Error('Specify either cwd or project');
