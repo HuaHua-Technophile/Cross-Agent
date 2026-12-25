@@ -33,5 +33,18 @@
     "workbuddy-extension/extension.json",
     "workbuddy-extension/index.html",
     "workbuddy-extension/service.cjs"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HuaHua-Technophile/Cross-Agent.git",
+    "directory": "packages/workbuddy"
+  },
+  "homepage": "https://crossagent.hua31.com/",
+  "bugs": {
+    "url": "https://github.com/HuaHua-Technophile/Cross-Agent/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }
