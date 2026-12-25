@@ -17,7 +17,7 @@ Set host timeouts high enough for the desktop to finish. Each server processes o
 
 ## OpenAgents and other orchestrators
 
-The host owns routing, grants and channel membership. Cross-Agent exposes CLI JSON and stdio MCP. On a host that can launch a CLI, pass one approved request on stdin, capture stdout as JSON, then send only the necessary answer to the next worker. Keep each product's session and run IDs separate, even within one discussion. Check returned models and files before marking the overall task complete.
+See the [optional workspace bridge](../integrations/openagents/README.md) for explicit message approval, replies and thread snapshots. The host owns routing, grants and channel membership. Cross-Agent exposes CLI JSON and stdio MCP. On a host that can launch a CLI, pass one approved request on stdin, capture stdout as JSON, then send only the necessary answer to the next worker. Keep each product's session and run IDs separate, even within one discussion. Check returned models and files before marking the overall task complete.
 
 The local preview does not include a hosted workspace, the private OpenAgents database or a registered upstream adapter. No upstream dependency is required. The host example in [examples](../examples/review.cjs) shows a two-stage handoff with explicit opt-in.
 

@@ -226,6 +226,8 @@ test('CLI sends the previous turn, guards --after and waits for a native close a
       const {method,id,params}=JSON.parse(line);
       if(method==='initialize')return out({id,result:{agentCapabilities:{sessionCapabilities:{close:{}}}}});
       if(method==='session/load'){
+        if(params._meta?.deepThink!==true||params._meta?.raccoonThinkingLevel!=='level_5')
+          return out({id,error:{code:-1,message:'Missing session thinking settings'}});
         out({id,result:{sessionId:params.sessionId}});
         return out({id,result:{sessionId:params.sessionId}});
       }
@@ -254,6 +256,7 @@ test('CLI sends the previous turn, guards --after and waits for a native close a
   `);
   const {info,turn}=newTurnFixture();
   info.meta={capabilities:{session_continuation_versions:[1]}};
+  turn.thinking='level_5';
   turn.output='synthetic approved reply';
   fixture.saveTurn(info,turn);
   const invoke=(after,noAck='')=>spawnSync(process.execPath,['--require',driver,path.join(__dirname,'raccoon.cjs'),
@@ -328,4 +331,33 @@ test('Pending desktop write cannot be returned as the previous final response',(
   repo.updateSession(info.id,{clientPendingHistoryRunId:randomUUID()});
   db.close();
   assert.notEqual(run('--last',info.sid).status,0);
+});
+test('Execution summary matches a completed turn across native logs and never returns provider IDs',()=>{
+  const sid=randomUUID(),run=randomUUID(),model='test-model';
+  const dir=path.join(fixture.agentHome,'sessions',sid);
+  const logs=path.join(fixture.agentHome,'log','sessions');
+  fs.mkdirSync(dir,{recursive:true});
+  fs.mkdirSync(logs,{recursive:true});
+  fs.writeFileSync(path.join(dir,'session.jsonl'),[
+    {type:'session',id:sid},{type:'turn/binding',data:{turn_id:run}},
+    {type:'request/header',data:{header:{config:{model}}}},{type:'request/context',data:{tokenLimit:780}},
+    {type:'turn/end',data:{reason:{kind:'completed'}}}
+  ].map(e=>JSON.stringify(e)).join('\n'));
+  const log=path.join(logs,sid+'.jsonl');
+  const event=(event,data)=>JSON.stringify({event,session_id:sid,acp_session_id:sid,turn_id:run,llm_call_id:'test',data});
+  const lines=[
+    event('session.start',{context_window:1000,context_token_limit:780}),
+    event('turn.input',{prompt:'private'}),event('llm.request',{model,call_kind:'',thinking_enabled:true}),
+    event('llm.response',{model,provider_request_id:'secret',provider_response_id:'secret',usage:{prompt_tokens:45,completion_tokens:6}}),
+    event('turn.end',{stop_reason:'end_turn'})
+  ];
+  fs.writeFileSync(log,lines.join('\n'));
+  const result=fixture.evidence(sid,run,model,{contextWindow:1000,thinking:'level_5'});
+  assert.equal(result.runtimeSettingsCheck,'matched-local');
+  assert.equal(result.runtimeEvidence.providerIdsPresent,true);
+  assert.equal(result.runtimeEvidence.reasoningObserved,false);
+  assert.doesNotMatch(JSON.stringify(result),/private|secret/);
+  assert.equal(fixture.evidence(sid,run,model,{contextWindow:512}).runtimeSettingsCheck,'mismatch');
+  fs.writeFileSync(log,lines.slice(0,-1).join('\n'));
+  assert.equal(fixture.evidence(sid,run,model).runtimeEvidence.status,'unverified');
 });

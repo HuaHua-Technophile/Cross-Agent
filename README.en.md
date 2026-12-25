@@ -1,6 +1,6 @@
 ![Cross-Agent desktop AI orchestration](assets/banner.svg)
 
-# Cross-Agent · Desktop AI orchestration for Windows
+# Cross-Agent · Cross-brand Native Desktop Agent Interoperability Framework
 
 [🌐 Website](https://crossagent.hua31.com/) · [GitHub Pages](https://huahua-technophile.github.io/Cross-Agent/) · [简体中文](README.md) · [⬇️ Latest release](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [Setup](docs/installation.md) · [MCP](docs/integration.md) · [Security](SECURITY.md)
 
@@ -12,6 +12,10 @@ The banner shows 11 desktop AI apps, including ChatGPT, Antigravity, Claude Desk
 |---|---|---|
 | [WorkBuddy](packages/workbuddy/README.md) | Windows 5.13.2 | Local development extension, normal desktop startup, existing workspace or absolute directory |
 | [Raccoon](packages/raccoon/README.md) | Windows 1.3.7, Box Agent 1.0.10 | Native ACP process and desktop history. Refresh the view manually if needed |
+
+## OpenAgents workspace
+
+The [optional integration](integrations/openagents/README.md) on main connects an approved thread message to the local MCP server. Post a task or a reviewed summary to a shared thread and export a local read-only view. Standalone use needs no OpenAgents service. The v0.2.0 archive predates this integration.
 
 ## 📦 Quick start
 

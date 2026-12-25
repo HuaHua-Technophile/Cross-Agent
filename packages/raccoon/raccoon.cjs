@@ -148,7 +148,7 @@ if(args.inspect!==undefined || args.last!==undefined){
       workspace:s.workspace_dir,contextWindow:s.clientBinding.modelBinding.contextWindow,thinking:live?.crossAgent?.thinking??null,messages:page.paging.total,positionInFirst100:position<0?null:position+1,
       status:live?.status,tools:live?.crossAgent?.tools,updated:live?.crossAgent?.updated,
       partial:live?.status==='running'?live.stages.filter(x=>x.type==='generate').map(x=>x.content).join(''):undefined,
-      ...store.evidence(sid,run,s.clientBinding.modelBinding.model),answer,inputSha256},null,2));
+      ...store.evidence(sid,run,s.clientBinding.modelBinding.model,{thinking:live?.crossAgent?.thinking,contextWindow:s.clientBinding.modelBinding.contextWindow}),answer,inputSha256},null,2));
   } finally {db.close();}
   process.exit(0);
 }
@@ -205,9 +205,9 @@ function reply(obj) {
   }
   if(obj.id===4 && result){
     const confirmed=!obj.error || obj.error.code===-32002;
-    const afterClose=store.evidence(result.sessionId,result.runId,result.model);
+    const afterClose=store.evidence(result.sessionId,result.runId,result.model,result);
     out({...result,...afterClose,closeAcknowledged:confirmed});
-    if(afterClose.modelCheck==='mismatch')process.exitCode=2;
+    if(afterClose.modelCheck==='mismatch'||afterClose.runtimeSettingsCheck==='mismatch')process.exitCode=2;
     if(!confirmed)console.error('Answer saved; native close unconfirmed. Check before handoff.');
     return close();
   }
@@ -278,6 +278,8 @@ function incoming(obj){
       const mode=info.persisted?(info.sessionMode||'general'):(target.workspace?.taskType==='code'?'code_agent':'general');
       obj.params=store.wire.acpRequestParams(method,{...p,cwd:dir,_meta:{
         taskId:info.id,session_mode:mode,llm_binding:info.binding,permission_mode:'default',
+        // Box Agent reads the thinking switch and level at session initialization.
+        ...(info.thinking?{deep_think:info.thinking!=='off',raccoon_thinking_level:info.thinking}:{}),
         ...(isProject?{workspace_layout:{selected_root_dir:dir,selected_root_kind:fs.existsSync(path.join(dir,'.git'))?'code':'plain',
           project_root_dir:dir,upgrade_reason:null,fallback_applied:false}}:{}),
         filesystem_policy:{filesystem_scope:'session_workspace',session_workspace_root:dir,allowed_directories:[]}
@@ -372,12 +374,12 @@ function receive(obj){
       if(!turn.output.trim())throw Error('No text to save');
       const saved=store.checkpoint(info,turn,'complete');
       info.persisted=true;
-      const evidence=store.evidence(info.sid,turn.run,info.binding.model);
+      const evidence=store.evidence(info.sid,turn.run,info.binding.model,{thinking:info.thinking,contextWindow:info.binding.contextWindow});
       result={desktopId:saved.id,sessionId:info.sid,workspace:info.cwd,thinking:info.thinking??null,contextWindow:info.binding.contextWindow,model:info.binding.model,listed:saved.visible,messages:saved.messages,tools:turn.tools,answer:turn.output,...evidence};
       obj.result._meta={...obj.result._meta,desktopId:saved.id,model:info.binding.model,...evidence};
 
-      if(evidence.modelCheck==='mismatch'){
-        if(args.acp)throw Error('Model mismatch; original answer saved. Inspect '+info.sid);
+      if(evidence.modelCheck==='mismatch'||evidence.runtimeSettingsCheck==='mismatch'){
+        if(args.acp)throw Error('Model or runtime settings mismatch; original answer saved. Inspect '+info.sid);
         process.exitCode=2;
       }
     }

@@ -188,7 +188,7 @@ function assertBinding(s,info) {
      s.workspace_dir?.toLowerCase()!==info.cwd.toLowerCase() ||
      b.workspaceDir?.toLowerCase()!==info.cwd.toLowerCase() ||
      (info.revision!==undefined && b.historyRevisionId!==info.revision) ||
-     ['bindingId','model','profileId','profileRevision'].some(k=>b.modelBinding?.[k]!==info.binding[k]))
+     ['bindingId','model','profileId','profileRevision','contextWindow','maxTokens'].some(k=>b.modelBinding?.[k]!==info.binding[k]))
     throw Error('Desktop session, history or model changed. Reload before continuing.');
 }
 function checkWorkspace(s,entries){
@@ -312,11 +312,10 @@ function writerProbe(file){
     return e.code==='EBUSY'?'busy':'unknown';
   }finally{if(fd!==undefined)fs.closeSync(fd);}
 }
-// Bound retained data to one relevant entry. Tool output, thinking and prompt
-// bodies are skipped as soon as their event type is known.
-function* evidenceLines(fd) {
+// Stream one bounded event at a time. Skip irrelevant events before parsing.
+const mainEvents=/^\s*\{\s*"type"\s*:\s*"(turn\/binding|request\/header|request\/context|turn\/end|tool\/call)"/;
+function* evidenceLines(fd,wanted=mainEvents) {
   const block=Buffer.allocUnsafe(65536);
-  const wanted=/^\s*\{\s*"type"\s*:\s*"(turn\/binding|request\/header|turn\/end|tool\/call)"/;
   let parts=[],bytes=0,discard=false,n;
   while((n=fs.readSync(fd,block))>0){
     let offset=0;
@@ -326,13 +325,17 @@ function* evidenceLines(fd) {
       const segment=view.subarray(offset,nl===-1?n:nl);
       offset=nl===-1?n:nl+1;
       if(!discard){
+        const previous=bytes;
         bytes+=segment.length;
-        if(bytes>16*1024*1024){
-          if(parts.length && wanted.test(parts[0].toString('utf8',0,100)))throw Error('Oversized execution record');
-          discard=true;
-        }else if(parts.length===0 && (nl!==-1||segment.length>=100) &&
-                 !wanted.test(segment.toString('utf8',0,100)))discard=true;
-        else parts.push(Buffer.from(segment));
+        if(previous<512 && (nl!==-1||bytes>=512)){
+          // Prefixes may straddle a block boundary.
+          const prefix=parts.length?Buffer.concat([...parts,segment],Math.min(512,bytes)):segment;
+          if(!wanted.test(prefix.toString('utf8',0,512)))discard=true;
+        }
+        if(!discard){
+          if(bytes>16*1024*1024)throw Error('Oversized execution record');
+          parts.push(Buffer.from(segment));
+        }
       }
       if(nl!==-1){
         if(!discard && parts.length) {
@@ -378,7 +381,7 @@ function runtimeEvidence(sid, run,probeOnly=false) {
       if(probeOnly)return {writerProbe:writerProbe(file)};
       let active=false,done=false,incomplete=false;
       const calls=[];
-      const seen=new Set();
+      const seen=new Set(),limits=new Set();
       // Read bounded chunks, even for long conversations with large tool results.
       for(const event of evidenceLines(fd)){
           if(event.type==='turn/binding'){
@@ -394,6 +397,8 @@ function runtimeEvidence(sid, run,probeOnly=false) {
             if(full)item.file=full;
             calls.push(item);
           }
+          if(event.type==='request/context' && Number.isSafeInteger(event.data.tokenLimit) && event.data.tokenLimit>0)
+            limits.add(event.data.tokenLimit);
           if(event.type==='request/header'){
             const model=event.data.header?.config?.model;
             if(typeof model==='string' && model.trim())seen.add(model);
@@ -404,15 +409,19 @@ function runtimeEvidence(sid, run,probeOnly=false) {
             break;
           }
       }
-      return {completed:done,models:[...seen],calls,writerProbe:writerProbe(file)};
+      return {completed:done,models:[...seen],limits:[...limits],calls,writerProbe:writerProbe(file)};
     }catch{}finally{if(fd!==undefined)fs.closeSync(fd);}
   }
   return {completed:false,models:[]};
 }
-function evidence(sid,run,expected) {
+function evidence(sid,run,expected,settings) {
   const record=runtimeEvidence(sid,run);
   const state=record.models.some(m=>m!==expected)?'mismatch':
     (record.completed && record.models.length===1?'verified':'unverified');
-  return {runId:run,runtimeModels:record.models,modelCheck:state,runtimeTools:record.calls||[],writerProbe:record.writerProbe||'unknown'};
+  const {readEvidence,settingsCheck}=require('./raccoon-evidence.cjs');
+  const proof=readEvidence({
+    agentHome,sid,run,expected,settings,record,verified:state==='verified',evidenceLines
+  });
+  return {runId:run,runtimeModels:record.models,modelCheck:state,runtimeSettingsCheck:settingsCheck(proof),runtimeEvidence:proof,runtimeTools:record.calls||[],writerProbe:record.writerProbe||'unknown'};
 }
 module.exports.evidence=evidence;

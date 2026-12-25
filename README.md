@@ -1,6 +1,8 @@
 ![Cross-Agent 桌面 AI 协作网络](assets/banner.svg)
 
-# Cross-Agent · 国产桌面 AI 多智能体协作
+# Cross-Agent · 跨品牌原生桌面智能体互操作框架
+
+Cross-brand Native Desktop Agent Interoperability Framework
 
 [🌐 项目官网](https://crossagent.hua31.com/) · [GitHub Pages](https://huahua-technophile.github.io/Cross-Agent/) · [English](README.en.md) · [⬇️ 下载最新版本](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [安装与卸载](#-安装与卸载) · [接入 MCP](#-接入-mcp) · [安全与隐私](SECURITY.md) · [变更记录](CHANGELOG.md)
 
@@ -58,6 +60,8 @@ node $ca configure raccoon
 
 运行 `node $ca models workbuddy` 或 `node $ca models raccoon`，查看 `configured`、`saved` 和可用选项。小浣熊列出本机托管配置，不能保证远端服务和额度可用。默认值失效时需重新配置。
 
+小浣熊的 `runtimeSettingsCheck` 显示运行记录能证实的范围。以 100 万 token 配置为例，本机一次实测的输入预算为 78.4 万，实际输入约 1.7 万。回执会分别列出窗口、输入预算和用量。观察到推理内容也无法据此判定服务端采用了哪个思考档位。详见[运行证据说明](packages/raccoon/README.md)。
+
 后续任务直接沿用该产品的偏好。单次覆盖不改变默认值。只有明确要求更新时才传 `remember=true`，成功回读后再保存。已有会话沿用原设置。用 `node $ca forget workbuddy` 或 `node $ca forget raccoon` 清除偏好，下次新建任务前需重新配置。
 
 ## 🚀 先核对目录，再派单
@@ -107,7 +111,13 @@ node $ca mcp
 node $ca mcp --live --allow-dir $dir
 ```
 
-参见 [MCP 与 OpenAgents 集成说明](docs/integration.md)。首版不依赖 OpenAgents 服务。
+参见 [MCP 集成说明](docs/integration.md)。
+
+## 💬 OpenAgents 共享工作区
+
+主分支提供[可选的双向适配](integrations/openagents/README.md)。团队成员在同一讨论串里提出任务、补充要求、复核结果。操作者选定一条消息，核对原文后，通过 MCP 调用本机的 Cross-Agent。回传时可以只分享结论，桌面会话和工作目录留在本机。
+
+只用 CLI 或 MCP 时无需安装 OpenAgents。已有的 v0.2.0 压缩包不含此模块。
 
 ## 🛠️ 参与开发
 
