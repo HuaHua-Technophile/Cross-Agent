@@ -117,3 +117,58 @@ jobs:
           done
           gh release edit "$tag" --draft=false --prerelease=false
           gh release view "$tag" --json url,isDraft,isPrerelease --jq 'select((.isDraft or .isPrerelease)|not).url' >> "$GITHUB_STEP_SUMMARY"
+
+  npm:
+    name: Publish stable packages to npm via trusted publishing
+    needs: [windows, release]
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      needs.windows.outputs.release == 'true' && vars.NPM_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ needs.windows.outputs.artifact }}
+          path: bundle
+      - name: Publish only audited tarballs from the successful release
+        working-directory: bundle
+        env:
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#v}"
+          npm --version
+          jq -e --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '.tag==$tag and .commit==$sha' build.json
+          sha256sum --check SHA256SUMS.txt
+          for part in raccoon workbuddy cli; do
+            file="cross-agent-$part-$v.tgz"
+            pkg="@cross-agent/$part"
+            tar -xOzf "$file" package/package.json | jq -e --arg name "$pkg" --arg v "$v" --arg repo "git+https://github.com/$GITHUB_REPOSITORY.git" '
+              .name==$name and .version==$v and .repository.url==$repo and
+              .publishConfig.access=="public" and .publishConfig.registry=="https://registry.npmjs.org/"'
+          done
+          for part in raccoon workbuddy cli; do
+            file="cross-agent-$part-$v.tgz"
+            pkg="@cross-agent/$part"
+            url="https://registry.npmjs.org/@cross-agent%2f$part/$v"
+            result=$(curl --retry 3 --silent --show-error -o ../package.json -w '%{http_code}' "$url")
+            if [[ "$result" == 200 ]]; then
+              expected="sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"
+              jq -e --arg sri "$expected" '.dist.integrity==$sri' ../package.json
+              echo "Verified existing $pkg@$v"
+            elif [[ "$result" == 404 ]]; then
+              npm publish "./$file" --access public --provenance --ignore-scripts
+            else
+              echo "Registry check failed (HTTP $result)"
+              exit 1
+            fi
+          done
