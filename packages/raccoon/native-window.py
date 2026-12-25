@@ -9,6 +9,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parent
@@ -46,17 +47,129 @@ def running():
 
 
 def compatible():
-    if not NODE or not json.loads(command([NODE, ROOT / 'raccoon.cjs', '--compat'])).get('compatible'):
+    report = json.loads(command([NODE, ROOT / 'raccoon.cjs', '--compat'])) if NODE else {}
+    if not report.get('compatible') or report.get('desktop') != '1.3.7' or report.get('agent') != '1.0.10':
         raise RuntimeError('Unsupported Raccoon installation')
-    desktop("""
+    desktop(r"""
     $s=Get-AuthenticodeSignature -LiteralPath $env:CA_EXE
     if ($s.Status -ne 'Valid' -or $s.SignerCertificate.GetNameInfo('SimpleName',$false) -ne '上海禹幻科技有限公司') {exit 1}
+    if((Get-Item -LiteralPath $env:CA_EXE).VersionInfo.ProductVersion -notmatch '^1\.3\.7(\.0)?$'){exit 1}
     """)
 
 
 def idle():
     return (json.loads(command([NODE, ROOT / 'raccoon.cjs', '--active'])) == [] and
             json.loads(command([NODE, ROOT / 'raccoon-idle.cjs'])) is True)
+
+
+# Only the normal, signed, argument-free main process is eligible. Electron
+# subprocesses and Raccoon's own Node-mode helpers share the same executable.
+ORDINARY = r"""
+$session=[Diagnostics.Process]::GetCurrentProcess().SessionId
+$name=[IO.Path]::GetFileName($env:CA_EXE)
+$all=@(Get-CimInstance Win32_Process -Filter ("Name='"+$name+"' AND SessionId="+$session))
+if (!$all.Count) { 'null'; exit 0 }
+$res=Join-Path (Split-Path -Parent $env:CA_EXE) 'resources'
+$agent=Join-Path $res 'box-agent-runtime\bin\box-agent-acp.exe'
+$main=@()
+$helpers=@()
+foreach($row in $all){
+  $line=$row.CommandLine
+  if(!$line -or $row.ExecutablePath -ne $env:CA_EXE -or $line -match '--remote-debugging|--inspect'){exit 1}
+  if($line -match '(?:^|\s)--type='){continue}
+  $argsOnly=$line.Trim() -replace ('^"?'+[regex]::Escape($env:CA_EXE)+'"?(?:\s+|$)'),''
+  if(!$argsOnly){$main+=@($row);continue}
+  if($argsOnly -notmatch ('^"?'+[regex]::Escape($res)+'\\browser-(gateway|tools)\\bootstrap\.js"?(?:\s+|$)')){exit 1}
+  $helpers+=@($row)
+}
+if ($main.Count -ne 1){exit 1}
+$client=$main[0]
+foreach($helper in $helpers){
+  $parent=Get-CimInstance Win32_Process -Filter ('ProcessId='+$helper.ParentProcessId)
+  if(!$parent -or $parent.ExecutablePath -ne $agent -or $parent.SessionId -ne $session -or
+     $parent.ParentProcessId -ne $client.ProcessId){exit 1}
+}
+$owner=Invoke-CimMethod -InputObject $client -MethodName GetOwnerSid
+if($owner.ReturnValue -ne 0 -or $owner.Sid -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value){exit 1}
+$app=Get-Process -Id $client.ProcessId
+$null=$app.Handle
+$ticks=$app.StartTime.ToUniversalTime().Ticks.ToString()
+if($app.Path -ne $env:CA_EXE -or $app.SessionId -ne $session -or !$app.Responding -or
+   $app.StartTime.ToUniversalTime().Ticks - $client.CreationDate.ToUniversalTime().Ticks -notin 0..9){exit 1}
+if($env:CA_ACTION -eq 'query'){
+  @{pid=$app.Id; ticks=$ticks; visible=($app.MainWindowHandle -ne 0)} | ConvertTo-Json -Compress
+  exit 0
+}
+if($app.Id -ne [int]$env:CA_PID -or $ticks -ne $env:CA_TICKS -or $app.HasExited -or
+   (Test-Path -LiteralPath $env:CA_TICKET)){exit 1}
+if($env:CA_ACTION -eq 'close'){
+  if($app.MainWindowHandle -eq 0 -or !$app.CloseMainWindow()){exit 1}
+  $null=$app.WaitForExit(3000)
+}elseif($env:CA_ACTION -eq 'tray'){
+  $app.Refresh()
+  if($app.MainWindowHandle -ne 0 -or $app.Path -ne $env:CA_EXE -or $app.HasExited){exit 1}
+  $app.Kill()
+  if(!$app.WaitForExit(7000)){exit 1}
+}else{exit 1}
+'null'
+"""
+
+
+def ordinary(action='query', expected=None):
+    expected = expected or {}
+    try:
+        return json.loads(desktop(ORDINARY, CA_ACTION=action, CA_PID=str(expected.get('pid', 0)),
+                                  CA_TICKS=expected.get('ticks', ''), CA_TICKET=str(TICKET)))
+    except (ValueError, subprocess.SubprocessError) as error:
+        raise RuntimeError('Cannot verify one idle ordinary Raccoon client. Close it normally first.') from error
+
+
+def stop_regular(client, stopping):
+    if not client['visible']:
+        raise RuntimeError('No visible ordinary main window to close safely.')
+    if stopping.is_set() or os.path.lexists(TICKET) or not idle():
+        raise RuntimeError('Client changed or busy before restart')
+    ordinary('close', client)
+    if running():
+        time.sleep(1)
+        if running():
+            # An idle close can minimize the desktop to its tray. Never touch
+            # a visible dialog, a replacement PID, or any other process.
+            if os.path.lexists(TICKET) or not idle():
+                raise RuntimeError('Client changed or became busy during restart')
+            ordinary('tray', client)
+    deadline = time.monotonic()+10
+    while running():
+        if time.monotonic() >= deadline:
+            raise RuntimeError('Ordinary client did not exit cleanly')
+        time.sleep(.5)
+
+
+def watch_input(stopping):
+    # Read from the OS descriptor so a daemon reader cannot hold Python's
+    # buffered stdin lock during interpreter shutdown.
+    try:
+        data = b''
+        while len(data) < 32:
+            chunk = os.read(0, 32)
+            if not chunk:
+                break
+            data += chunk
+            if b'\n' in data:
+                break  # "finish" or malformed input both withdraw consent.
+    except OSError:
+        pass
+    finally:
+        stopping.set()
+
+
+def wait_closed(port):
+    deadline = time.monotonic()+10
+    while any(endpoint._listeners(socket.AF_INET, port)) or (
+            socket.has_ipv6 and any(endpoint._listeners(socket.AF_INET6, port))):
+        if time.monotonic() >= deadline:
+            raise RuntimeError('Endpoint closure not confirmed')
+        time.sleep(.2)
 
 
 def launch(*args):
@@ -143,10 +256,7 @@ def finish(kernel):
         if time.monotonic() >= deadline:
             raise RuntimeError('Shutdown still unconfirmed. Keep the watchdog open until the client is idle.')
         time.sleep(.5)
-    with socket.socket() as probe:
-        probe.settimeout(1)
-        if probe.connect_ex(('127.0.0.1', data['port'])) == 0:
-            raise RuntimeError('Endpoint closure not confirmed')
+    wait_closed(data['port'])
     wait_regular()
     print('Endpoint closed. Regular client restored.', flush=True)
 
@@ -170,12 +280,45 @@ def dispatch_active(kernel, lease):
         kernel.CloseHandle(process)
 
 
-def serve(kernel, seconds):
-    if os.path.lexists(TICKET) or running():
-        raise RuntimeError('Exit Raccoon completely before starting a temporary window.')
-    compatible()
-    if not idle():
-        raise RuntimeError('Finish all turns before opening a temporary window')
+def serve(kernel, seconds, auto=False):
+    # Serialize preflight and restoration as well as the ticket lifetime.
+    kernel.CreateMutexW.restype = ctypes.c_void_p
+    ctypes.set_last_error(0)
+    lock = ctypes.c_void_p(kernel.CreateMutexW(None, True, 'Local\\CrossAgentRaccoonWindow'))
+    if not lock or ctypes.get_last_error() == 183:
+        if lock:
+            kernel.CloseHandle(lock)
+        raise RuntimeError('Another window controller is active')
+    stopping = threading.Event()
+    try:
+        if os.path.lexists(TICKET):
+            raise RuntimeError('Existing Raccoon window ticket. Inspect the original process.')
+        if auto:
+            threading.Thread(target=watch_input, args=(stopping,), daemon=True).start()
+        elif running():
+            raise RuntimeError('Exit Raccoon completely before starting a temporary window.')
+        compatible()
+        if not idle():
+            raise RuntimeError('Finish all turns before opening a temporary window')
+        client = ordinary() if auto else None
+        if stopping.is_set():
+            raise RuntimeError('Auto restart requires an open control pipe')
+        try:
+            if client:
+                stop_regular(client, stopping)
+            if os.path.lexists(TICKET) or running() or not idle() or stopping.is_set():
+                raise RuntimeError('Client changed before temporary launch')
+            temporary_window(kernel, seconds, stopping)
+        except BaseException:
+            if auto and not running():
+                restore()
+            raise
+    finally:
+        kernel.ReleaseMutex(lock)
+        kernel.CloseHandle(lock)
+
+
+def temporary_window(kernel, seconds, stopping):
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
@@ -186,6 +329,8 @@ def serve(kernel, seconds):
     registered = False
     try:
         for _ in range(40):
+            if stopping.is_set():
+                raise RuntimeError('Temporary startup withdrawn')
             if child.poll() is not None:
                 raise RuntimeError('Temporary client exited before startup')
             try:
@@ -193,9 +338,11 @@ def serve(kernel, seconds):
                 break
             except RuntimeError:
                 time.sleep(.5)
-        time.sleep(5)
+        if stopping.wait(5):
+            raise RuntimeError('Temporary startup withdrawn')
         endpoint.verify_loopback(port, child.pid, EXE)
         kernel.CreateEventW.restype = ctypes.c_void_p
+        ctypes.set_last_error(0)
         event = ctypes.c_void_p(kernel.CreateEventW(None, True, False, event_name(data)))
         if not event or ctypes.get_last_error() == 183:
             raise RuntimeError('Unexpected watchdog event')
@@ -203,11 +350,12 @@ def serve(kernel, seconds):
             json.dump(data, f)
         registered = True
         print('Temporary window ready.', flush=True)
-        while time.monotonic() < deadline and child.poll() is None and TICKET.exists():
+        while not stopping.is_set() and time.monotonic() < deadline and child.poll() is None and TICKET.exists():
             if kernel.WaitForSingleObject(event, 500) != 258:
                 break
     finally:
         if event:
+            kernel.SetEvent(event)
             kernel.CloseHandle(event)
         # Missing or malformed tickets never relinquish responsibility for our child.
         warned = False
@@ -220,13 +368,22 @@ def serve(kernel, seconds):
                 pass  # Never assume idle when a storage check fails.
             if child.poll() is None:
                 if not warned:
-                    print('Temporary client still open. Waiting for verified idle and safe closure.', flush=True)
+                    # The launcher can disappear while we wait for an in-flight turn.
+                    # Broken diagnostic pipes must never abandon the watchdog.
+                    try:
+                        print('Temporary client still open. Waiting for verified idle and safe closure.',
+                              file=sys.stderr, flush=True)
+                    except (OSError, ValueError):
+                        pass
                     warned = True
                 time.sleep(3)
         if registered:
             try:
                 time.sleep(2)
-                restore()
+                try:
+                    wait_closed(port)
+                finally:
+                    restore()
             finally:
                 try:
                     if TICKET.exists() and ticket() == data:
@@ -234,12 +391,15 @@ def serve(kernel, seconds):
                 except (RuntimeError, ValueError, OSError):
                     print('Ticket changed or inaccessible. Left untouched.', file=sys.stderr)
             print('Endpoint closed. Regular client restored.', flush=True)
+        else:
+            wait_closed(port)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(allow_abbrev=False)
     actions = parser.add_mutually_exclusive_group(required=True)
     actions.add_argument('--approved-temporary-debug', action='store_true')
+    actions.add_argument('--approved-auto-restart', action='store_true')
     actions.add_argument('--finish', action='store_true')
     parser.add_argument('--seconds', type=int, default=180)
     args = parser.parse_args()
@@ -252,7 +412,7 @@ if __name__ == '__main__':
         if args.finish:
             finish(kernel)
         else:
-            serve(kernel, args.seconds)
+            serve(kernel, args.seconds, args.approved_auto_restart)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(str(error) if isinstance(error, RuntimeError) else 'Temporary window not confirmed.', file=sys.stderr)
         sys.exit(1)

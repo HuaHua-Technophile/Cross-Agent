@@ -180,14 +180,37 @@ async function create(q) {
   return s.id;
 }
 async function open(q) {
-  if (this.selected || this.anyBusy || this.loading || this.busy || this.runningSessionIds.length)
+  if (this.selected) return this.selected.id === q.id;
+  if (
+    this.anyBusy ||
+    this.loading ||
+    this.busy ||
+    this.runningSessionIds.length ||
+    this.pendingDecisionRequestId
+  )
     return false;
   const api = window.desktopClient;
   const s = (await api.listSessions({})).sessions.find((x) => x.id === q.id);
   if (!s || s.desktopCreationRequestId !== q.creationRequestId || s.workspace_dir !== q.cwd) return false;
   const h = await api.getMessages({ sessionId: q.id });
-  if (h.messages.length || h.runtimeState?.busy !== false) return false;
+  if (
+    h.runtimeState?.busy !== false ||
+    h.messages.length !== q.count ||
+    (q.count && h.messages.at(-1)?.turn_id !== q.after)
+  )
+    return false;
   return (await this.select(s)) === true;
+}
+function ready(id) {
+  if (this.selected && this.selected.id !== id) return 'changed';
+  return this.selected?.id === id &&
+    !this.loading &&
+    !this.replayState &&
+    !this.busy &&
+    !this.anyBusy &&
+    !this.runningSessionIds.length
+    ? 'ready'
+    : 'waiting';
 }
 async function send(q) {
   const a = this,
@@ -259,6 +282,7 @@ async function sample(id) {
       .reduce((n, x) => n + x.content.length, 0),
     linked: !!m?.promptId && m.promptId === last?.contents?.at(-1)?.content?.promptId,
     stages: m?.stages?.length,
+    toolStages: m?.stages?.filter((x) => ['local_agent_tool_call', 'execution'].includes(x.type)).length,
     persisted: last?.contents?.at(-1)?.content?.status,
     turn: last?.turn_id,
   };
@@ -427,99 +451,152 @@ async function run(args, text) {
     'Configure a hosted thinking model',
   );
   const q = { id, after, creationRequestId, cwd, workspaceId: workspace.id, model, thinking, contextWindow };
-  const { call, close, expires } = await connect();
-  try {
-    check(expires - Date.now() > 30000, 'Too little time in temporary window');
-    const dir = path.join(os.homedir(), 'AppData', 'Local', 'Cross-Agent', 'native-turns');
-    fs.mkdirSync(dir, { recursive: true });
-    const receipt = path.join(dir, creationRequestId + '.json');
-    if (!id) {
-      const { db } = store.connect();
-      try {
-        check(
-          !db
-            .prepare(
-              "SELECT id FROM sessions WHERE json_extract(payload_json,'$.desktopCreationRequestId')=?",
-            )
-            .get(creationRequestId),
-          'Request already exists',
-        );
-      } finally {
-        db.close();
-      }
-      fs.writeFileSync(
-        receipt,
-        JSON.stringify({ workspaceId: q.workspaceId, model, thinking, contextWindow }),
-        { flag: 'wx', mode: 0o600 },
-      );
-      q.id = await call(create, {
-        title: args.title,
-        creationRequestId,
-        workspaceId: q.workspaceId,
-        draftModel: { kind: 'hosted', id: model },
-        initialThinkingLevel: thinking,
-        draftPermissionMode: 'default',
-      });
-      check(uuid.test(q.id), 'Invalid created ID');
-      console.error(JSON.stringify({ desktopId: q.id, creationRequestId }));
-      check(history(store, q).length === 0 && (await call(open, q)), 'Unable to open empty session');
-      await delay(1000);
-    } else {
-      const prior = JSON.parse(fs.readFileSync(receipt, 'utf8'));
-      check(
-        prior.workspaceId === q.workspaceId &&
-          prior.model === model &&
-          prior.thinking === thinking &&
-          prior.contextWindow === contextWindow,
-        'Original request binding required',
-      );
-    }
-    const rows = history(store, q);
-    q.count = rows.length;
-    if (id) verifyPair(rows, after);
-    else check(!q.count, 'New session changed');
-    const before = await call(sample, q.id);
+  const dir = path.join(os.homedir(), 'AppData', 'Local', 'Cross-Agent', 'native-turns');
+  fs.mkdirSync(dir, { recursive: true });
+  const receipt = path.join(dir, creationRequestId + '.json');
+  const slot = path.join(dir, creationRequestId + '-' + (after || 'first') + '.json');
+  check(!fs.existsSync(slot), 'Request already submitted. Inspect original turn.');
+  if (id) {
+    const prior = JSON.parse(fs.readFileSync(receipt, 'utf8'));
     check(
-      before.busy === false &&
-        !before.running &&
-        !before.recover &&
-        before.count === q.count &&
-        (!id ||
-          (before.linked &&
-            before.turn === after &&
-            before.run === after &&
-            before.persisted === 'complete')),
-      'Desktop not ready',
+      prior.workspaceId === q.workspaceId &&
+        prior.model === model &&
+        prior.thinking === thinking &&
+        prior.contextWindow === contextWindow,
+      'Original request binding required',
     );
-    // One durable submission slot per predecessor, including uncertain network outcomes.
-    const slot = path.join(dir, creationRequestId + '-' + (after || 'first') + '.json');
-    fs.writeFileSync(slot, JSON.stringify({ desktopId: q.id, after }), { flag: 'wx', mode: 0o600 });
-    check(expires - Date.now() > 15000, 'Window too close to expiry');
-    check(await call(send, { ...q, text }), 'Desktop did not acknowledge');
-    const state = { samples: 0, incremental: false };
-    while (true) {
-      const r = await call(sample, q.id);
-      if (observe(state, r, q)) break;
-      await delay(175);
+    const rows = history(store, q);
+    check(rows.length <= 98, 'Desktop history too long');
+    verifyPair(rows, after);
+  } else check(!fs.existsSync(receipt), 'Request already reserved');
+  const dispatch = async () => {
+    const { call, close, expires } = await connect();
+    try {
+      check(expires - Date.now() > 30000, 'Too little time in temporary window');
+      if (!id) {
+        const { db } = store.connect();
+        try {
+          check(
+            !db
+              .prepare(
+                "SELECT id FROM sessions WHERE json_extract(payload_json,'$.desktopCreationRequestId')=?",
+              )
+              .get(creationRequestId),
+            'Request already exists',
+          );
+        } finally {
+          db.close();
+        }
+        fs.writeFileSync(
+          receipt,
+          JSON.stringify({ workspaceId: q.workspaceId, model, thinking, contextWindow }),
+          { flag: 'wx', mode: 0o600 },
+        );
+        q.id = await call(create, {
+          title: args.title,
+          creationRequestId,
+          workspaceId: q.workspaceId,
+          draftModel: { kind: 'hosted', id: model },
+          initialThinkingLevel: thinking,
+          draftPermissionMode: 'default',
+        });
+        check(uuid.test(q.id), 'Invalid created ID');
+        console.error(JSON.stringify({ event: 'created', desktopId: q.id, requestId: creationRequestId }));
+      }
+      const rows = history(store, q);
+      q.count = rows.length;
+      if (id) verifyPair(rows, after);
+      else check(!q.count, 'New session changed');
+      check(q.count <= 98 && (await call(open, q)), 'Unable to open verified session');
+      await delay(700);
+      const deadline = Date.now() + 15000;
+      for (;;) {
+        const status = await call(ready, q.id);
+        if (status === 'ready') break;
+        check(status !== 'changed' && Date.now() < deadline, 'Selection changed or still loading');
+        await delay(250);
+      }
+      const before = await call(sample, q.id);
+      check(
+        before.busy === false &&
+          !before.running &&
+          !before.recover &&
+          before.count === q.count &&
+          (!id ||
+            (before.linked &&
+              before.turn === after &&
+              before.run === after &&
+              before.persisted === 'complete')),
+        'Desktop not ready',
+      );
+      // One durable submission slot per predecessor, including uncertain network outcomes.
+      fs.writeFileSync(slot, JSON.stringify({ desktopId: q.id, after }), { flag: 'wx', mode: 0o600 });
+      check(expires - Date.now() > 15000, 'Window too close to expiry');
+      check(await call(send, { ...q, text }), 'Desktop did not acknowledge');
+      const state = { samples: 0, incremental: false };
+      let previous = '',
+        tools = 0;
+      while (true) {
+        const r = await call(sample, q.id);
+        const complete = observe(state, r, q);
+        if (state.run && r.run === state.run) {
+          tools = Math.max(tools, r.toolStages || 0);
+          const update = JSON.stringify({
+            event: 'desktop-progress',
+            requestId: creationRequestId,
+            desktopId: q.id,
+            runId: r.run,
+            status: r.status,
+            chars: r.chars,
+            stages: r.stages,
+            tools: r.toolStages,
+            running: r.running,
+            recovery: r.recover,
+          });
+          if (update !== previous) console.error(update);
+          previous = update;
+        }
+        if (complete) break;
+        await delay(175);
+      }
+      const saved = history(store, q);
+      check(saved.length === q.count + 2, 'Unexpected final message count');
+      const answer = verifyPair(saved, state.run, text, state.prompt);
+      return {
+        desktopId: q.id,
+        sessionId: q.id,
+        runId: state.run,
+        model,
+        thinking,
+        contextWindow,
+        source: 'desktop',
+        requestId: creationRequestId,
+        executionSource: 'desktop',
+        nativeDesktopOwned: true,
+        toolStagesObserved: tools,
+        runningSamples: state.samples,
+        incrementalTextObserved: state.incremental,
+        answer,
+      };
+    } finally {
+      close();
     }
-    const saved = history(store, q);
-    check(saved.length === q.count + 2, 'Unexpected final message count');
-    const answer = verifyPair(saved, state.run, text, state.prompt);
-    return {
-      desktopId: q.id,
-      sessionId: q.id,
-      runId: state.run,
-      model,
-      thinking,
-      contextWindow,
-      source: 'desktop',
-      runningSamples: state.samples,
-      incrementalTextObserved: state.incremental,
-      answer,
-    };
-  } finally {
-    close();
-  }
+  };
+  const result = args['approved-auto-restart']
+    ? await require('./raccoon-auto.cjs').automaticWindow(dispatch)
+    : await dispatch();
+  const evidence = store.evidence(result.sessionId, result.runId, model, { thinking, contextWindow });
+  check(
+    evidence.modelCheck !== 'mismatch' && evidence.runtimeSettingsCheck !== 'mismatch',
+    'Runtime binding mismatch. Inspect saved turn without resubmitting.',
+  );
+  return {
+    ...result,
+    modelCheck: evidence.modelCheck,
+    runtimeSettingsCheck: evidence.runtimeSettingsCheck,
+    writerProbe: evidence.writerProbe,
+    runtimeToolCount: evidence.runtimeTools?.length,
+  };
 }
 if (require.main === module && ['--approved-temporary-debug', '--finish'].includes(process.argv[2])) {
   const result = require('node:child_process').spawnSync(
@@ -532,6 +609,7 @@ if (require.main === module && ['--approved-temporary-debug', '--finish'].includ
   const { values } = require('node:util').parseArgs({
     options: {
       live: { type: 'boolean' },
+      'approved-auto-restart': { type: 'boolean' },
       ...Object.fromEntries(
         ['project', 'request-id', 'title', 'resume', 'after', 'context-window'].map((k) => [
           k,
@@ -547,4 +625,4 @@ if (require.main === module && ['--approved-temporary-debug', '--finish'].includ
       process.exitCode = 1;
     });
 }
-module.exports = { observe, verifyPair, send, history };
+module.exports = { observe, verifyPair, send, history, run, open, ready };

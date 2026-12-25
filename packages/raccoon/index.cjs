@@ -10,11 +10,13 @@ function receiptFile(id){
   if(typeof id!=='string'||!uuid.test(id))throw Error('Invalid request ID');
   return path.join(os.homedir(),'AppData','Local','Cross-Agent','oss-raccoon','receipts',id.toLowerCase()+'.json');
 }
-function invoke(args,input='',requestId){
+function invoke(args,input='',requestId,events){
   const env=require('./environment.cjs')();
   if(requestId)env.CROSS_AGENT_RECEIPT_ID=requestId;
+  const stream=requestId&&['counts','text'].includes(events);
+  if(stream)env.CROSS_AGENT_RUN_EVENTS=events;
   const r=spawnSync(process.execPath,[path.join(__dirname,'raccoon.cjs'),...args],{
-    input,encoding:'utf8',env,windowsHide:true,timeout:args.includes('--ask')?adapterTimeoutMs:180000,maxBuffer:8*1024*1024});
+    ...(stream?{stdio:['pipe','pipe','pipe',2]}:{}),input,encoding:'utf8',env,windowsHide:true,timeout:args.includes('--ask')?adapterTimeoutMs:180000,maxBuffer:8*1024*1024});
   // Exit 2 still carries the completed turn. Save its receipt before rejecting.
   if(r.status===2&&args.includes('--ask')){
     const failed=JSON.parse(r.stdout);
@@ -26,7 +28,7 @@ function invoke(args,input='',requestId){
 const catalog=()=>invoke(['--models']);
 const {policy,flags}=require('./selection.cjs');
 const preferences=policy('raccoon');
-function run(action,q={},live=false){
+function run(action,q={},live=false,events){
   if(action==='forget')return preferences.forget();
   if(action==='models')return preferences.describe(catalog());
   if(action==='configure')return preferences.configure(catalog(),q);
@@ -91,7 +93,7 @@ function run(action,q={},live=false){
   const record=path.join(dir,q.requestId.toLowerCase()+'.json');
   fs.writeFileSync(record,JSON.stringify({status:'reserved'}),{flag:'wx',mode:0o600});
   const args=['--cwd',target.cwd,...flags(choice),'--timeout',String(turnSeconds),'--ask','-',...(q.sessionId?['--resume',q.sessionId,'--after',q.after]:['--title',q.title])];
-  const reply=invoke(args,q.task,q.requestId);
+  const reply=invoke(args,q.task,q.requestId,events);
   const receipt={sessionId:reply.sessionId,desktopId:reply.desktopId,runId:reply.runId};
   fs.writeFileSync(record,JSON.stringify(receipt));
   if(reply.failedCheck)throw Error('Model or runtime settings mismatch. Do not retry. Inspect '+reply.sessionId);
@@ -107,7 +109,7 @@ function run(action,q={},live=false){
   return {...receipt,executionSource:'external-acp',nativeDesktopOwned:false,requestId:q.requestId,modelCheck:saved.modelCheck,thinking:saved.thinking,contextWindow:saved.contextWindow,
     selectionSource:choice.selectionSource,settingsEvidence:'local-binding-and-request',desktopWorkspaceEvidence:saved.desktopWorkspaceEvidence,
     runtimeEvidence:saved.runtimeEvidence,runtimeSettingsCheck:saved.runtimeSettingsCheck,
-    remembered:q.remember===true&&preferences.record(choice,saved),workspace:saved.workspace,model:saved.model,answer:saved.answer,closeAcknowledged:reply.closeAcknowledged};
+    remembered:q.remember===true&&preferences.record(choice,saved),workspace:saved.workspace,model:saved.model,answer:saved.answer,writerProbe:saved.writerProbe,closeAcknowledged:reply.closeAcknowledged};
 }
 // Check before reserving a request. The native adapter rechecks under its own lock.
 function checkContinuation(q,prior){
@@ -116,7 +118,7 @@ function checkContinuation(q,prior){
      prior.runtimeSettingsCheck==='mismatch')
     throw Error('Stale, busy or inconsistent Raccoon session. Check the latest native turn.');
 }
-module.exports={run,checkContinuation};
+module.exports={run,checkContinuation,runNative:(args,text)=>require('./raccoon-native.cjs').run(args,text)};
 if(require.main===module){
   const [action,flag]=process.argv.slice(2);
   try{

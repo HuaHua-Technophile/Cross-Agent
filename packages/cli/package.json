@@ -26,6 +26,7 @@
     "LICENSE",
     "README.md",
     "index.cjs",
+    "raccoon-run.cjs",
     "desktop.cjs",
     "discovery.cjs",
     "doubao.cjs",

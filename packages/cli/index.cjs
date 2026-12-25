@@ -43,7 +43,7 @@ function integration(command,args){
     {stdio:'inherit',windowsHide:true});
   if(child.status!==0)process.exitCode=child.status||1;
 }
-function execute(action,name,q={},live=false){
+function execute(action,name,q={},live=false,events){
   if(!['doctor','models','configure','forget','resolve','send','last','progress'].includes(action))throw Error('Unknown action');
   if(!q||typeof q!=='object'||Array.isArray(q)||Object.entries(q).some(([k,v])=>!fields.includes(k)||(['remember','confirmed'].includes(k)?typeof v!=='boolean':k==='contextWindow'?(!Number.isSafeInteger(v)||v<1):typeof v!=='string'||!v.trim()||v.includes('\0'))))
     throw Error('Invalid task fields');
@@ -62,7 +62,7 @@ function execute(action,name,q={},live=false){
       !(name==='workbuddy'?/^[0-9a-f]{32}$/:uuid).test(q.after)))throw Error('Invalid project or native turn.');
     wake(name);
   }
-  return adapter.run(action,q,live);
+  return adapter.run(action,q,live,events);
 }
 function server({live=false,cwd,identity}={}){
   const root=cwd&&fs.realpathSync.native(cwd);
@@ -146,8 +146,18 @@ async function wizard(agent){
 }
 function main(argv){
   const [action,agent,flag]=argv;
-  if(!action||action==='--help')return console.log('cross-agent discover | guide | progress raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao | send doubao --cli-only --live\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH]\ncross-agent openagents check|listen|workspace|consumer|group');
+  if(!action||action==='--help')return console.log('cross-agent run raccoon --live (--project NAME | --cwd DIR) [--stream-text | --approved-auto-restart] (UTF-8 stdin)\ncross-agent discover | guide | progress raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao | send doubao --cli-only --live\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH]\ncross-agent openagents check|listen|workspace|consumer|group');
   const print=value=>console.log(JSON.stringify(value));
+  if(action==='run'&&agent==='raccoon'){
+    const pc=require('./raccoon-run.cjs');
+    const args=argv.slice(2);
+    const opts=pc.parse(args);
+    if(process.stdin.isTTY)throw Error('Pipe the task as UTF-8 text to stdin');
+    const text=fs.readFileSync(0,'utf8');
+    const emit=event=>console.error(JSON.stringify(event));
+    return (opts['approved-auto-restart']?pc.runNative(args,text,load('raccoon').runNative,emit):pc.run(args,text,execute,emit))
+      .then(print).catch(error=>{console.error(error.message);process.exitCode=1});
+  }
   if(action==='--version'&&argv.length===1)return console.log(version);
   if(action==='guide'&&argv.length===1)return console.log(fs.readFileSync(path.join(__dirname,'AGENTS.md'),'utf8'));
   if(action==='discover'&&argv.length===1)return print(discover());

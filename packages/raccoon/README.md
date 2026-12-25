@@ -1,5 +1,27 @@
 # @cross-agent/raccoon
 
+## Automatic native window on Windows
+
+For a task that needs visible progress inside Raccoon, a host with explicit permission to restart the idle desktop and use a temporary loopback debugging listener can run:
+
+```powershell
+'Calculate 37 times 19 and show the result.' | cross-agent run raccoon --live --project Example --request-id ([guid]::NewGuid().ToString()) --approved-auto-restart
+```
+
+Use a registered code project and retain the request ID reported on stderr. The command verifies compatibility and the signed desktop, checks for active work, opens a temporary desktop instance, selects the conversation and uses its existing send method. It tracks the selected turn, tool stages and generated character count. It waits for a saved reply, closes the listener and restores ordinary startup. The receipt has `nativeDesktopOwned=true` and `regularRestored=true` after successful restoration. Raw tool parameters are excluded. Use the same project and original request ID with `--resume DESKTOP_ID --after RUN_ID` for a follow-up. A new request ID starts a different conversation.
+
+This opt-in route is experimental and version-specific. It can close the idle main window and terminate its verified tray process. Save drafts before authorizing it. Other local processes could access the signed-in client while the listener is open. A busy, ambiguous or already hidden client blocks automatic switching. Leave the target conversation selected during execution. Monitoring is limited to ten minutes. The watchdog waits for active work to settle before closing even if monitoring expires. Missing confirmation does not authorize resubmission. There is no automatic ACP fallback.
+
+The native desktop selects its own context window. If the stored preference differs, no prompt is sent and an empty conversation may remain. Supply an approved per-run override such as `--context-window 512000` only when it matches the native model. Saved preferences are unchanged.
+
+## Automatic PC dispatch with live progress
+
+After sign-in and initial model configuration, the host can run a task from UTF-8 stdin with `cross-agent run raccoon --live --project NAME --request-id UUID`. An absolute `--cwd DIR` can replace the project. Use a fresh UUID per task and persist it before dispatch. When omitted, the runner generates and reports one. To continue, include `--resume SESSION_ID --after RUN_ID` and the original directory. A continuation retains the original binding.
+
+The host starts the ordinary client if needed, reuses an open client, and sends once through the installed Box Agent. No phone, manually started chat, debug listener or client restart is required. Standard error carries line-delimited JSON progress events with request and turn identifiers, elapsed time, tool status and character counts. Only enable `--stream-text` when the caller may receive and log answer text. Neither mode forwards raw tool arguments, outputs or private reasoning as progress fields. Treat answer text as sensitive.
+
+Standard output contains the verified JSON receipt. A `stopped` event precedes verification. If the receipt is missing, inspect the original request with `cross-agent progress raccoon` before any further action. A false `handoffReady` means release of the session is unconfirmed. This route reports `executionSource=external-acp` and `nativeDesktopOwned=false`. The host receives live events even when Raccoon's own desktop view is stale.
+
 Before first dispatch, run `cross-agent configure PRODUCT` in a terminal. A standalone adapter accepts `configure` with JSON on stdin. Include the exact model, supported thinking level and context window, plus `confirmed: true`. Missing or invalid preferences stop new tasks. Continue existing sessions with their original bindings.
 
 
@@ -59,7 +81,7 @@ The packaged send adapter allows 7,200 seconds for a turn. The direct CLI retain
 
 Send ACP `session/cancel` as a notification with the active session ID. Include `_meta.turnId` from the current update to reject stale cancellations. Wait for the original prompt's stop reason. A cancelled turn can contain failed tools. A disconnected transport may still leave partial files. The adapter requests cancellation on disconnect and waits up to ten seconds for confirmation before marking an unresolved turn interrupted. Check the saved status and output files before deciding whether to continue.
 
-## Paired phone and desktop MCP handoff
+## Optional legacy MCP inbox
 
 This optional inbox lets a running Raccoon desktop receive one task from Cross-Agent during a conversation. It requires a user-initiated turn, for example through the vendor's paired mobile app. There is no unattended mobile login, phone automation or third-party relay SDK in this package.
 

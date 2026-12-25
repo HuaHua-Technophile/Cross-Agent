@@ -196,6 +196,22 @@ const out=obj=>!inputClosed&&process.stdout.write(JSON.stringify(obj)+'\n');
 const send=obj=>native.stdin.write(JSON.stringify(obj)+'\n');
 const request=(id,method,params)=>incoming({jsonrpc:'2.0',id,method,params});
 let result,closing=false,canClose=false,ackTimer;
+// The ordinary PC runner routes fd 3 to its own stderr. Never stream ACP
+// reasoning, raw tool parameters, output, permission objects or prior history.
+let events=!args.acp && args.ask && process.env.CROSS_AGENT_RECEIPT_ID &&
+  ['counts','text'].includes(process.env.CROSS_AGENT_RUN_EVENTS) && process.env.CROSS_AGENT_RUN_EVENTS;
+function progressEvent(info,turn,event,fields={}){
+  if(!events)return;
+  const line=Buffer.from(JSON.stringify({event,requestId:process.env.CROSS_AGENT_RECEIPT_ID,
+    sessionId:info.sid,desktopId:info.id,runId:turn.run,elapsedMs:Date.now()-turn.start,...fields})+'\n');
+  try{
+    for(let i=0;i<line.length;){
+      const n=fs.writeSync(3,line,i,line.length-i);
+      if(!n)throw Error('No progress sink');
+      i+=n;
+    }
+  }catch{events=false} // Losing the observer never starts or cancels a task.
+}
 function interruptAll(status){
   for(const info of sessions.values()){
     if(!info.turn)continue;
@@ -360,6 +376,7 @@ function incoming(obj){
             fs.writeFileSync(file+'.turn',JSON.stringify({sessionId:info.sid,runId:turn.run}),{flag:'wx',mode:0o600});
         }catch{console.error('Progress link unavailable. Inspect the native session. Do not resend.')}
       }
+      progressEvent(info,turn,'dispatch',{model:info.binding.model});
       if(!args.acp)console.error(JSON.stringify({event:'dispatch',sessionId:info.sid,desktopId:info.id,
         runId:turn.run,model:info.binding.model}));
     }
@@ -383,9 +400,22 @@ function receive(obj){
       const chunk=u.sessionUpdate==='agent_message_chunk' && u.content?.type==='text';
       if(chunk && typeof u.content.text!=='string')return fail('Invalid native text chunk');
       if(chunk)t.output+=u.content.text;
+      if(events&&chunk&&(events==='text'||!t.lastCount||Date.now()-t.lastCount>=500)){
+        t.lastCount=Date.now();
+        progressEvent(info,t,'answer',{chars:t.output.length,...(events==='text'?{delta:u.content.text}:{})});
+      }
       const tool=['tool_call','tool_call_update'].includes(u.sessionUpdate)&&u.toolCallId;
       if(tool){
         const entry=require('./raccoon-timeline.cjs').capture(t,u);
+        if(events&&entry){
+          const state=entry.status||'unconfirmed';
+          t.reported??=new Map();
+          if(t.reported.get(entry.id)!==state){
+            t.reported.set(entry.id,state);
+            progressEvent(info,t,'tool',{ordinal:t.tools.indexOf(entry)+1,
+              name:entry.name||entry.kind||'other',status:state});
+          }
+        }
         if(entry&&Array.isArray(u.locations))entry.files=u.locations.map(x=>store.workspaceFile(info.cwd,x?.path)).filter(Boolean).slice(0,16);
       }
       if(tool||chunk){
@@ -419,6 +449,8 @@ function receive(obj){
   if(turn && info.turn!==turn)return;
   if(turn){
     clearTimeout(cancelTimer);
+    progressEvent(info,turn,'stopped',{reason:['end_turn','cancelled','max_tokens','max_turn_requests','refusal'].includes(obj.result?.stopReason)?obj.result.stopReason:'unconfirmed',
+      chars:turn.output.length,tools:turn.tools.length});
     callbacks.finish(turn);
     if(obj.result)obj.result._meta={...obj.result._meta,turnId:turn.run,desktopId:info.id,executionSource:'external-acp',nativeDesktopOwned:false};
   }
