@@ -17,6 +17,16 @@ Cross-brand Native Desktop Agent Interoperability Framework
 
 这是非官方 Windows 预览版。请使用自己的桌面客户端和账号。真实任务可能消耗额度，也可能调用客户端工具。首次使用请先备份客户端数据，并选择不含敏感资料的测试目录。
 
+## 💬 一键启动 OpenAgents 群聊
+
+从 [GitHub Releases](https://github.com/HuaHua-Technophile/Cross-Agent/releases) 下载包含 `Chat.cmd` 的主分支自动编译版 Windows ZIP，核对校验和后完整解压。v0.2.0 的稳定包尚未包含这个入口。请保留解压目录，后续配置和卸载需要其中的脚本。
+
+在 Windows x64 上，先安装并登录想参与的桌面产品。首次接入 WorkBuddy 时，请从托盘退出它，避免扩展文件被占用。**双击 [Chat.cmd](Chat.cmd)**，按提示选择产品、模型和发言上限。确认自动应答后，安装器在本机启动 OpenAgents，打开浏览器。再次双击会复用已启动的服务。
+
+点“新建会话”，勾选成员。消息开头输入 `@` 选择成员。例如，`@raccoon 请检查这条建议` 只叫醒小浣熊。发送 `@workbuddy 自主讨论：如何避免重复扣费？` 则允许成员选择下一位发言人。输入 `停止讨论` 结束接力。
+
+关闭网页后监听器仍在运行。双击 [Chat-Stop.cmd](Chat-Stop.cmd) 停止后台服务。[配置、卸载和数据保留说明](integrations/openagents/README.md#本机群聊安装与卸载)
+
 ## 📦 安装与卸载
 
 需要 Windows、Node.js 24.13 或更新版本。WorkBuddy 另需 Python 3.11+、PowerShell 7 和已登录的客户端。先从官方渠道安装表中的客户端。源码和适配包均不含厂商软件。
@@ -119,9 +129,9 @@ node $ca mcp --live --allow-dir $dir
 
 [群聊调度](integrations/openagents/README.md#群聊调度)支持指名讨论、交叉审计和并行会审等六种模式。批准分享后，桥接账号把各产品的发言写回同一讨论串。可限制轮次和调用次数，也可人工停止。
 
-如需在界面里直接点名，可在专用单人工作区接入[原生成员监听器](integrations/openagents/README.md#原生成员与自主讨论)。WorkBuddy、小浣熊和 Codex 各自注册和发言。Codex 通过独立 CLI 临时会话参与讨论。监听器由宿主显式启动。
+如需在界面里直接点名，可在专用单人工作区接入[原生成员监听器](integrations/openagents/README.md#原生成员与自主讨论)。WorkBuddy、小浣熊和 Codex 各自注册和发言。Codex 通过独立 CLI 临时会话参与讨论。首次运行 Chat.cmd 时确认是否启用自动应答。
 
-只用 CLI 或 MCP 时无需安装 OpenAgents。已有的 v0.2.0 压缩包不含此模块。
+仅使用 CLI 或 MCP 时无需安装 OpenAgents。
 
 ## 🛠️ 参与开发
 

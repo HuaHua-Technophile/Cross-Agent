@@ -19,3 +19,13 @@ test('Tag-only version is applied to all packages without changing checkout',()=
   });
   assert.equal(fs.readFileSync('package.json','utf8'),before);
 });
+test('reject chat state, tickets and credentials even if accidentally staged',()=>{
+  const {audit}=require('../scripts/privacy.cjs');
+  for(const name of ['chat-data/settings.json','local/chat-state/notes.txt','workspace.json',
+    'sub/.chat-install.json','chat-app/engine/web/index.html','launch-'+'1'.repeat(48)]){
+    assert.throws(()=>audit(name,Buffer.from('{}')));
+  }
+  const sample='x'.repeat(24);
+  for(const raw of [JSON.stringify({token:sample}),'?token='+sample,'X-Workspace-Token: '+sample])
+    assert.throws(()=>audit('fixture.txt',Buffer.from(raw)));
+});

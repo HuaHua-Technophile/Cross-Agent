@@ -29,3 +29,35 @@ pnpm exec cross-agent doctor workbuddy
 ```
 
 For this package-only path, close WorkBuddy, run `pnpm exec cross-agent-workbuddy uninstall`, then `pnpm remove @cross-agent/workbuddy @cross-agent/cli`. The Raccoon package has no installation hook. Install or remove `@cross-agent/raccoon` with the package manager. Do not mix package-only and managed installs in one profile.
+
+## Local OpenAgents chat
+
+On Windows x64, use the complete extracted Windows ZIP containing Chat.cmd.
+Install and sign in to the desktop products you want to use. Exit WorkBuddy
+from its tray before changing the extension. Keep the extracted directory
+for management and removal.
+
+1. Run Chat.cmd. If a prerequisite is missing, review its WinGet details and
+   confirm installation. Select a comma-separated subset of workbuddy,
+   raccoon and codex, or accept all three. The source build needs internet
+   access to GitHub, npm and PyPI. Use Node 24.13+, PowerShell 7.2+, pnpm and uv.
+2. Choose a loopback port (default 17842), a turn limit and product defaults.
+   Confirm live use and sharing before the listener starts. Your client logins
+   remain local. Desktop inference can use vendor services and incur charges.
+3. Select New Thread and add members. Start with @workbuddy, @raccoon or @codex.
+   For voluntary handoffs, use a leading mention followed by “discuss together”
+   and a topic. Send “stop” to end the discussion. In-flight calls may finish.
+
+Chat-Install, Chat-Configure, Chat-Start, Chat-Status, Chat-Stop and Chat-Uninstall
+are separate .cmd entry points. They map to the respective actions under
+`node setup.cjs chat`. Use `node setup.cjs chat install --agents codex` for
+a Codex-only installation. Model and reasoning choices come from the bundled
+Codex catalog. The client manages context size for Codex.
+
+Stop before reconfiguration. Use Chat-Uninstall.cmd from the original archive
+before changing the product set or installing a new release. Uninstall preserves
+chat-data, existing independent adapters, desktop software, preferences,
+native conversations and shared build tools. On file conflicts, check the
+reported directory and ownership before continuing. If Windows marks scripts
+as downloaded, verify the ZIP against SHA256SUMS.txt and unblock the trusted
+archive before extracting it again. Do not lower the system execution policy.

@@ -9,9 +9,14 @@ const rules=[
   ['credential literal',/(?:api[_-]?key|access[_-]?token|password)\s*[:=]\s*['"][^'"]{12,}['"]/i]
 ];
 function audit(name,bytes){
-  if(/(^|\/)(\.env(?:\.|$)|node_modules|runtime|\.git|\.codex|\.workbuddy|\.office-raccoon)(\/|$)|\.(pem|key|sqlite3?|db|log|jsonl|pyc|exe|asar|zip|tgz)$/i.test(name)||name.includes('..'))
+  if(/(^|\/)(\.env(?:\.|$)|node_modules|runtime|chat-state|chat-data|chat-app(?:-[^/]*)?|\.git|\.codex|\.workbuddy|\.office-raccoon)(\/|$)|\.(pem|key|sqlite3?|db|log|jsonl|pyc|exe|asar|zip|tgz)$/i.test(name)||name.includes('..'))
     throw Error('Forbidden path: '+name);
+  if (/(^|\/)(?:workspace\.json|\.chat-install\.json|\.cross-agent-owner\.json|launch-[a-f0-9]{48})$/i.test(name))
+    throw Error('Local chat state: '+name);
   const body=bytes.toString('utf8');
+  if (/["'](?:token|api[_-]?key|access[_-]?token|password)["']\s*:\s*["'][^"'\r\n]{12,}["']/i.test(body) ||
+      /(?:[?#&]token=|X-Workspace-Token:\s*)[A-Za-z0-9._~-]{12,}/i.test(body))
+    throw Error('Workspace credential in '+name);
   if(bytes.includes(0))throw Error('Unexpected binary: '+name);
   for(const [kind,re] of rules){
     if(re.test(body))throw Error(kind+' in '+name);

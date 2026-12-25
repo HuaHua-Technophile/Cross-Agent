@@ -19,3 +19,14 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Generated local chat installation, credentials and temporary tickets
+chat-data/
+chat-state/
+chat-app/
+chat-app-incomplete-*/
+chat-app-removing-*/
+.chat-install.json
+.cross-agent-owner.json
+workspace.json
+launch-*

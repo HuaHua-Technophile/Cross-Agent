@@ -1,5 +1,58 @@
 # OpenAgents 共享工作区与桌面任务
 
+## 本机群聊安装与卸载
+
+本机版面向 Windows x64 单人使用。首次安装需要联网，下载固定版本的 [OpenAgents 源码](https://github.com/openagents-org/openagents/tree/15476a6dc3a2fcb64313cae329a467915c919560)，校验 SHA-256 后构建前端和 Python 环境。上游许可、组件元数据和修改说明随引擎安装。安装包不含开发者的账号或对话记录。桌面软件需另行安装，模型偏好由你设置。
+
+先从官方渠道安装要使用的客户端并登录。WorkBuddy 和小浣熊的版本要求见[兼容表](../../README.md)。Codex 需要安装 Windows 桌面版，使用支持 `debug models --bundled` 和只读临时会话的签名 CLI，并通过 ChatGPT 登录。
+
+### Windows 操作入口
+
+| 双击文件 | 用途 |
+| --- | --- |
+| [Chat.cmd](../../Chat.cmd) | 首次依次安装、配置并启动，后续直接打开工作区 |
+| [Chat-Install.cmd](../../Chat-Install.cmd) | 只安装。默认选择三款产品，也可输入 `workbuddy,raccoon` 或 `codex` 等子集 |
+| [Chat-Configure.cmd](../../Chat-Configure.cmd) | 停服后修改端口、发言上限和各产品偏好。确认前不发模型请求 |
+| [Chat-Start.cmd](../../Chat-Start.cmd) | 启动已配置的工作区，在默认浏览器打开一次性登录入口 |
+| [Chat-Status.cmd](../../Chat-Status.cmd) | 检查文件完整性和后台状态。members 列出已注册的成员 |
+| [Chat-Stop.cmd](../../Chat-Stop.cmd) | 停止监听和本机服务器。在途请求可能仍会消耗额度 |
+| [Chat-Uninstall.cmd](../../Chat-Uninstall.cmd) | 停止服务，移除本次安装的程序和适配器，保留工作区数据 |
+
+- 构建工具包括 Node.js 24.13+、PowerShell 7.2+、pnpm 和 uv。已测试 pnpm 12.30.1、uv 0.14.0。缺少工具时，安装入口会显示 WinGet 软件信息，确认后才安装。已安装的旧版工具需先升级。系统没有 Python 3.12 时会安装群聊专用副本。
+- 选择 WorkBuddy 时，安装与卸载前都要从托盘退出客户端。配置时会唤醒产品。桌面模型偏好与 Cross-Agent CLI 共用，确认后会影响后续新任务。Codex 的列表来自本机内置目录，展示的上下文由客户端管理，实际可用性取决于账号。
+- 只绑定本机回环地址，默认端口为 17842。首次启动生成独立工作区和令牌，浏览器按标签页保存登录状态。关闭网页不会停止监听。电脑重启后双击 Chat.cmd。不要把此端口转发给他人。
+- 程序在 `%USERPROFILE%\AppData\Local\Cross-Agent\chat-app`。同级的 `chat-data` 保存工作区配置和私有令牌，聊天数据库与接力记录也在这里。桌面任务使用其中的 discussion 目录。不要把数据目录或安装日志上传到公开仓库。
+- 修改产品组合或升级前，用原版本的 Chat-Uninstall.cmd 卸载，再运行新包的 Chat.cmd。重新安装可沿用原工作区。卸载后，原生会话和模型偏好仍保留在本机。客户端、原先独立安装的适配器和共享构建工具也会保留。遇到外来文件或组件被替换会停止清理。请先备份并核实来源，勿强行删除。
+- 开始讨论后会把当前话题和必要上下文传给参与产品，结果自动回到原群。只发送可以交给这些服务的材料。在线表示连接器可收消息，不能保证厂商登录或额度持续有效。
+
+### 常见问题
+
+| 现象 | 处理方法 |
+| --- | --- |
+| 脚本被 Windows 标记为网络下载 | 核对来源及发布页 SHA256SUMS.txt，确认信任后在 ZIP 属性中解除锁定并重新解压。不要全局关闭执行策略 |
+| 下载或构建失败 | 检查 GitHub、npm 和 PyPI 网络及磁盘空间。安装失败后可重试。请先核对 `chat-app-incomplete-` 目录再清理 |
+| 启动时提示 backend 不可用 | 检查端口是否占用。停服后用配置向导换一个空闲端口 |
+| 部分成员缺失 | 检查客户端版本和登录状态，再核对扩展与已保存的模型。停服后重新启动 |
+| 卸载时有文件占用 | 退出相关程序后重试。若提示已移入 `chat-app-removing-` 目录，请先核实残留文件；正常安装路径已释放 |
+| 运行中断或回答未回传 | 核对 `chat-data/turns/activity.jsonl` 和原生历史。不要删除防重标记或盲目重发 |
+
+### 命令行入口
+
+```powershell
+node setup.cjs chat launch
+# 也可分别执行
+node setup.cjs chat install --agents workbuddy,raccoon,codex
+node setup.cjs chat configure
+node setup.cjs chat start
+node setup.cjs chat status
+node setup.cjs chat stop
+node setup.cjs chat uninstall
+```
+
+使用上面的一键入口无需手工设置环境变量。以下外部工作区接入方法和单条消费脚本供自行编排流程时使用。
+
+## 连接现有工作区
+
 这套可选脚本随主仓库源码分发。需要 Node.js 24.13+，以及能访问 OpenAgents Workspace v1 HTTP 接口的账号。桌面派单另需按[安装指南](../../README.md)安装、登录和配置目标产品。脚本从同一份源码启动 MCP，请保留完整仓库。仅使用 Cross-Agent 时无需部署 OpenAgents。
 
 | 方向 | 操作 | 数据边界 |
@@ -78,7 +131,7 @@ $approval | ConvertTo-Json -Compress | node "$oa/consumer.cjs" send raccoon --li
 
 ### 宿主接入
 
-公开代码提供可嵌入的监听器与 [Windows Codex 执行器](codex-chat.cjs)。需要另备自托管的 OpenAgents、配套的官方 WorkspaceClient 以及本地启动程序。产品头像由宿主前端配置。基础安装器不会自动启用后台监听。
+公开代码提供可嵌入的监听器与 [Windows Codex 执行器](codex-chat.cjs)。[本机宿主](chat-host.cjs)提供运行示例，安装程序会准备 OpenAgents 和配套的官方 WorkspaceClient。单独安装 CLI 时不会启用监听。
 
 只在本机专用工作区使用。对机器令牌模式，能取得令牌的程序可以声明消息来源。请限制令牌访问，禁止暴露公网，勿将此模式用于互不信任的多人环境。启动前确认允许自动回传回答、在产品之间传递讨论内容并消耗额度。工作目录要求独立且不含敏感文件。仅靠提示无法隔离桌面助手自带的工具。
 

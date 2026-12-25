@@ -127,7 +127,7 @@ async function run(task,model,effort) {
 function createCodex(config) {
   const {model,effort}=config||{};
   if (typeof model!=='string'||!/^[a-z0-9][a-z0-9._-]{0,127}$/i.test(model)||
-      !['none','minimal','low','medium','high','xhigh'].includes(effort)||
+      !['none','minimal','low','medium','high','xhigh','max'].includes(effort)||
       Object.keys(config).some(key=>!['model','effort'].includes(key)))
     throw Error('Set an explicit Codex model and reasoning effort');
   return {
@@ -135,4 +135,16 @@ function createCodex(config) {
     run:task=>run(task,model,effort)
   };
 }
-module.exports={createCodex};
+async function catalog(){
+  return isolated(async cwd=>{
+    const exe=await executable(cwd);
+    const {output}=await invoke(exe,['debug','models','--bundled'],cwd,30000);
+    const rows=JSON.parse(output).models;
+    return rows.filter(row=>row.visibility==='list').map(row=>({
+      model:row.slug, contextWindow:row.context_window,
+      efforts:(row.supported_reasoning_levels||[]).map(level=>level.effort)
+        .filter(e=>['none','minimal','low','medium','high','xhigh','max'].includes(e))
+    })).filter(row=>row.efforts.length);
+  });
+}
+module.exports={createCodex,catalog};
