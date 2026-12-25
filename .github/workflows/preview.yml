@@ -1,0 +1,116 @@
+name: Publish automatic builds
+on:
+  workflow_run:
+    workflows: ["Windows build and release"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  preview:
+    name: Publish automatic build as a prerelease
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'pull_request' ||
+      (github.event.workflow_run.event == 'push' && !startsWith(github.event.workflow_run.head_branch, 'auto-')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: preview-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    steps:
+      - name: Identify the successful branch or PR build
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ && "$RUN_ID" =~ ^[0-9]+$ ]]
+          if [[ "$EVENT" == push ]]; then
+            if [[ "$BRANCH" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then exit 0; fi
+            # A branch run must refer to a branch, not a version or preview tag.
+            ref=$(jq -rn --arg b "$BRANCH" '$b|@uri')
+            gh api "repos/$GH_REPO/branches/$ref" --jq .name > /dev/null
+            kind=push
+          else
+            number=$(jq -r '.workflow_run.pull_requests[0].number // empty' "$GITHUB_EVENT_PATH")
+            if [[ -z "$number" ]]; then
+              number=$(gh api "repos/$GH_REPO/commits/$SOURCE_SHA/pulls" --jq '.[0].number // empty')
+            fi
+            kind=pr
+            if [[ "$number" =~ ^[0-9]+$ ]]; then kind="pr-$number"; fi
+          fi
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "tag=auto-$kind-$RUN_ID-${SOURCE_SHA:0:10}" >> "$GITHUB_OUTPUT"
+      # No checkout here. Treat files from the read-only job as data, never commands.
+      - name: Download only this run's artifact
+        if: steps.source.outputs.tag != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          pattern: Cross-Agent-*
+          merge-multiple: true
+          path: bundle
+      - name: Validate file names, types and hashes without running build code
+        if: steps.source.outputs.tag != ''
+        working-directory: bundle
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PY'
+          import json, os, re, hashlib, pathlib
+          data=json.loads(pathlib.Path('build.json').read_text())
+          v=data['version']
+          assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',v)
+          sha=os.environ['SOURCE_SHA']
+          assert data['commit']==sha and data['tag'] is None
+          names=[f'Cross-Agent-{v}-{sha[:12]}.zip']+[f'cross-agent-{k}-{v}.tgz' for k in ('cli','workbuddy','raccoon')]
+          assert data['products']==names
+          items=list(pathlib.Path('.').iterdir())
+          assert {p.name for p in items}==set(names+['build.json','SHA256SUMS.txt'])
+          assert all(p.is_file() and not p.is_symlink() for p in items)
+          sums=''.join(hashlib.sha256(pathlib.Path(n).read_bytes()).hexdigest()+'  '+n+'\n' for n in names)
+          assert sums==pathlib.Path('SHA256SUMS.txt').read_text()
+          PY
+      - name: Publish without changing Latest
+        if: steps.source.outputs.tag != ''
+        working-directory: bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          TAG: ${{ steps.source.outputs.tag }}
+          KIND: ${{ steps.source.outputs.kind }}
+        run: |
+          set -euo pipefail
+          title="自动编译版 · $KIND · ${SOURCE_SHA:0:10}"
+          {
+            echo "仅供测试。此版本来自 $KIND，可能包含尚未合并的代码。正式安装请使用 [Latest](https://github.com/$GH_REPO/releases/latest)。"
+            echo
+            echo "[构建记录](https://github.com/$GH_REPO/actions/runs/$RUN_ID) · [源提交](https://github.com/$GH_REPO/commit/$SOURCE_SHA)"
+          } > ../notes.md
+          if gh release view "$TAG" --json isDraft --jq .isDraft > ../draft 2>/dev/null; then
+            if grep -qx false ../draft; then exit 0; fi
+            gh release upload "$TAG" ./* --clobber
+          else
+            gh release create "$TAG" --target "$SOURCE_SHA" --draft --prerelease --latest=false --title "$title" --notes-file ../notes.md ./*
+          fi
+          gh release view "$TAG" --json assets > ../assets.json
+          jq -e '.assets|length==6' ../assets.json
+          for f in *; do
+            sha="sha256:$(sha256sum "$f"|cut -d' ' -f1)"
+            jq -e --arg f "$f" --arg sha "$sha" 'any(.assets[];.name==$f and .digest==$sha)' ../assets.json
+          done
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
+          gh release view "$TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
