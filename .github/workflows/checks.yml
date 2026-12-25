@@ -1,20 +1,41 @@
-name: Offline checks
-on: [push, pull_request]
+name: Windows build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   windows:
+    name: Test and package Windows CLI and adapters
     runs-on: windows-latest
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
-      - uses: actions/setup-python@v5
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - run: node --test tests/*.test.cjs packages/raccoon/raccoon-handoff.test.cjs
-      - run: python -B tests/workbuddy_test.py
-      - run: node scripts/privacy.cjs
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          run_install: false
+      - name: Run offline tests
+        run: pnpm test
+      - name: Audit, compile and build archives
+        id: build
+        run: pnpm build
+      - name: Save verified packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.build.outputs.name }}
+          path: ${{ steps.build.outputs.folder }}/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
