@@ -119,6 +119,8 @@ node $ca mcp --live --allow-dir $dir
 
 [群聊调度](integrations/openagents/README.md#群聊调度)支持指名讨论、交叉审计和并行会审等六种模式。批准分享后，桥接账号把各产品的发言写回同一讨论串。可限制轮次和调用次数，也可人工停止。
 
+如需在界面里直接点名，可在专用单人工作区接入[原生成员监听器](integrations/openagents/README.md#原生成员与自主讨论)。WorkBuddy、小浣熊和 Codex 各自注册和发言。Codex 通过独立 CLI 临时会话参与讨论。监听器由宿主显式启动。
+
 只用 CLI 或 MCP 时无需安装 OpenAgents。已有的 v0.2.0 压缩包不含此模块。
 
 ## 🛠️ 参与开发

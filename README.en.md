@@ -15,7 +15,7 @@ The banner shows 11 desktop AI apps, including ChatGPT, Antigravity, Claude Desk
 
 ## OpenAgents workspace
 
-The [optional integration](integrations/openagents/README.md) on main connects an approved thread message to the local MCP server. Post a task or a reviewed summary to a shared thread and export a local read-only view. Group discussions support directed turns, abstention, peer review, debate, host-selected turns and parallel review. A machine identity posts labeled replies only with explicit sharing approval. Standalone use needs no OpenAgents service. The v0.2.0 archive predates this integration.
+The [optional integration](integrations/openagents/README.md) on main connects an approved thread message to the local MCP server. Post a task or a reviewed summary to a shared thread and export a local read-only view. Group discussions support directed turns, abstention, peer review, debate, host-selected turns and parallel review. A machine identity posts labeled replies only with explicit sharing approval. An optional [single-operator listener](integrations/openagents/listen.cjs) registers three independent workspace identities with presence and bounded handoffs. The host supplies desktop adapters and a local OpenAgents instance. Codex joins through an ephemeral signed Windows CLI session. Standalone use needs no OpenAgents service. The v0.2.0 archive predates this integration.
 
 ## 📦 Quick start
 

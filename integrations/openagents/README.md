@@ -63,6 +63,54 @@ $approval | ConvertTo-Json -Compress | node "$oa/consumer.cjs" send raccoon --li
 
 同一工作区同一串内，一条消息发往同一产品会生成固定请求 ID。防重依赖执行机上的适配器记录。多台机器请指定唯一执行者。超时或回执不确定时先查原会话，勿重派。复核后可通过 reply 分享结论，避免公开完整桌面回执。
 
+## 原生成员与自主讨论
+
+在专用单人工作区中，[监听器](listen.cjs)通过 OpenAgents 的 joinNetwork 分别注册 workbuddy、raccoon 和 codex。每位成员独立上报在线和忙闲状态，用自己的会话发言。群聊从 OpenAgents 的“新建会话”选择参与者。在线表示连接器能收消息，实际生成仍取决于产品的登录和额度。
+
+| 消息 | 行为 |
+| --- | --- |
+| `@workbuddy 给出一个建议` | 只由 WorkBuddy 回答 |
+| `@raccoon @codex 各提一个风险` | 依次点名两位成员 |
+| `@codex 自主讨论：如何避免重复扣费？` | Codex 可以根据话题决定交给群内哪位成员，也可以结束 |
+| `停止讨论` | 取消该群待处理的队列，停止后续转交 |
+
+请使用小写成员名，在消息开头连续点名。普通消息不会触发推理。自主讨论要求命令紧跟在点名之后，每个话题最多 6 次发言，每个成员最多 2 次。监听器校验原事件、成员和下一位的收件记录。新话题按顺序处理，重启后不补发离线期间的消息。已经交给桌面客户端的任务可能继续消耗额度。
+
+### 宿主接入
+
+公开代码提供可嵌入的监听器与 [Windows Codex 执行器](codex-chat.cjs)。需要另备自托管的 OpenAgents、配套的官方 WorkspaceClient 以及本地启动程序。产品头像由宿主前端配置。基础安装器不会自动启用后台监听。
+
+只在本机专用工作区使用。对机器令牌模式，能取得令牌的程序可以声明消息来源。请限制令牌访问，禁止暴露公网，勿将此模式用于互不信任的多人环境。启动前确认允许自动回传回答、在产品之间传递讨论内容并消耗额度。工作目录要求独立且不含敏感文件。仅靠提示无法隔离桌面助手自带的工具。
+
+以下代码展示宿主接口。宿主提供的 get 需要请求同一工作区的 v1 接口，仅在本机回环地址使用凭据，拒绝重定向并返回校验过的 data。client(name) 应分别创建指定成员的官方 WorkspaceClient。owner 是该专用工作区中已授权的本地发件人 ID，必须与服务端设置和前端发件人一致。
+
+```js
+const {listen} = require('./listen.cjs');
+const {createCodex} = require('./codex-chat.cjs');
+
+async function startRoom(host) {
+  const codex = createCodex(host.codexPreferences);
+  await listen({
+    owner: host.owner, workspaceId: host.workspaceId, token: host.token,
+    root: host.localStateDirectory, signal: host.abortController.signal,
+    client: name => host.client(name),
+    get: route => host.get(route),
+    readChannel: name => host.get('workspaces/' + host.workspaceId + '/channels/' + name),
+    ready: names => host.onRegistered(names),
+    check: async name => name === 'codex'
+      ? (await codex.check()).compatible
+      : host.desktopReady(name),
+    run: (name, task, prior, requestId, title) => name === 'codex'
+      ? codex.run(task)
+      : host.desktopTurn(name, task, prior, requestId, title)
+  });
+}
+```
+
+desktopReady 应预检安装、偏好和已获准的模型。desktopTurn 只在已授权目录派单，核对输入和原生回执后返回 answer、model、sessionId、runId。续聊传 prior.sessionId 与 prior.runId 作为 after。宿主必须保证单实例运行，为状态目录设置访问权限。收到会话撤销时停止，避免抢占另一个客户端。
+
+Codex 使用 Windows 应用自带的签名 CLI，要求 ChatGPT 登录。由宿主提供 model 和 effort。每轮在只读临时会话运行，通过群聊中最近的已核对消息接续上下文，不会向 Codex 桌面侧栏写入新会话。运行日志记录请求的模型，并区分本地生成和原生返回的轮次标识。
+
 ## 群聊调度
 
 使用工作区机器令牌。从工作区里选一条已审核的消息作为议题。每次运行只处理这个议题和本轮生成的发言，其他成员途中发来的消息不会自动触发桌面任务。桥接账号在原讨论串里发布带产品名和轮次的回复，参与者共用一个机器身份。
