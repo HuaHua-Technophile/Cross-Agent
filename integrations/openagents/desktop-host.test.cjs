@@ -12,8 +12,9 @@ const {createDesktop,wake}=require('./desktop-host.cjs');
 function fixture(t,name) {
   const tmp=fs.mkdtempDisposableSync(path.join(os.tmpdir(),'ca-desktop-test-'));
   t.after(()=>tmp.remove());
-  const cwd=fs.realpathSync(tmp.path);
-  const cli=fs.realpathSync(require.resolve('../../packages/cli/index.cjs'));
+  // Use the OS resolver like fs.promises.realpath in the host. A runner's TEMP may be an 8.3 alias.
+  const cwd=fs.realpathSync.native(tmp.path);
+  const cli=fs.realpathSync.native(require.resolve('../../packages/cli/index.cjs'));
   const wb=name==='workbuddy';
   const sid=randomUUID(), desktopId=wb?sid:randomUUID();
   const nextTurn=()=>wb?randomUUID().replaceAll('-',''):randomUUID();
@@ -181,3 +182,10 @@ if($script:starts -ne 1){throw 'Expected exactly one launch'}
     const results=output.trim().split(/\r?\n/).map(line=>JSON.parse(line));
     assert.deepEqual(results.map(r=>[r.running,r.started]),[[true,false],[true,true]]);
   });
+test('reject a redirected desktop work directory before launching a client',async t=>{
+  const f=fixture(t,'workbuddy');
+  const original=fs.promises.realpath;
+  t.mock.method(fs.promises,'realpath',async file=>file===f.cwd?path.join(f.cwd,'other'):original(file));
+  assert.equal(await f.provider.check('workbuddy'),false);
+  assert.equal(f.records.length,0);
+});
