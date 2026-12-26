@@ -1,10 +1,31 @@
 ![Cross-Agent desktop interoperability](assets/banner.svg)
 
-# Cross-Agent · Cross-brand Native Desktop Agent Interoperability Framework
+<h1 align="center"><a name="cross-agent--cross-brand-native-desktop-agent-interoperability-framework"></a>🔗 Cross-Agent · Cross-brand Native Desktop Agent Interoperability Framework</h1>
+
+<div align="center">
+  <a href="#guide-1"><img alt="Windows" src="https://img.shields.io/badge/Windows-6252ac?style=flat-square"></a>
+  <a href="#guide-1"><img alt="Node.js" src="https://img.shields.io/badge/Node.js-087c90?style=flat-square"></a>
+  <a href="#guide-1"><img alt="CLI" src="https://img.shields.io/badge/CLI-7250bd?style=flat-square"></a>
+  <a href="#guide-2"><img alt="MCP" src="https://img.shields.io/badge/MCP-4263a9?style=flat-square"></a>
+</div>
+
+<div align="center">
 
 [中文](README.md) · [Release](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [Host guide](packages/cli/AGENTS.md) · [Security](SECURITY.md)
 
+</div>
+
+<table>
+<tr><td>
+
 A host agent discovers installed Windows harnesses, checks the selected adapter and wakes the requested product. WorkBuddy and SenseTime Raccoon support native desktop sessions and continuation. Doubao is an opt-in CLI-only route. Discovery of other programs does not imply dispatch support.
+
+</td></tr>
+</table>
+
+<a name="guide-1"></a>
+
+## 📦 Installation
 
 Install the verified CLI tarball from GitHub Releases in a dedicated tool directory. It includes both native adapters and uses no install hooks. Node.js 24.13+ is required. WorkBuddy also needs Python 3.11+ and PowerShell 7.
 
@@ -13,6 +34,10 @@ pnpm add --ignore-scripts ./cross-agent-cli-0.3.0.tgz
 pnpm exec cross-agent guide
 pnpm exec cross-agent discover
 ```
+
+<a name="guide-2"></a>
+
+## 🔌 Integration
 
 Use [CLI or MCP](docs/integration.md) without an orchestrator, or connect an [existing OpenAgents workspace](integrations/openagents/README.md). No workspace server or GUI is distributed. Real work consumes the target provider's allowance. Verify the output and return only the necessary context to the caller.
 

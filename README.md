@@ -1,18 +1,41 @@
 ![Cross-Agent 桌面智能体互操作](assets/banner.svg)
 
-# Cross-Agent · 跨品牌原生桌面智能体互操作框架
+<h1 align="center"><a name="cross-agent--跨品牌原生桌面智能体互操作框架"></a>🔗 Cross-Agent · 跨品牌原生桌面智能体互操作框架</h1>
+
+<div align="center">
+  <a href="#guide-2"><img alt="Windows" src="https://img.shields.io/badge/Windows-6252ac?style=flat-square"></a>
+  <a href="#guide-3"><img alt="Node.js" src="https://img.shields.io/badge/Node.js-087c90?style=flat-square"></a>
+  <a href="#guide-5"><img alt="CLI" src="https://img.shields.io/badge/CLI-7250bd?style=flat-square"></a>
+  <a href="#guide-6"><img alt="MCP" src="https://img.shields.io/badge/MCP-4263a9?style=flat-square"></a>
+</div>
+
+<div align="center">
 
 Cross-brand Native Desktop Agent Interoperability Framework
 
+</div>
+
+<div align="center">
+
 [官网](https://crossagent.hua31.com/) · [English](README.en.md) · [GitHub Release](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [主智能体操作指南](packages/cli/AGENTS.md) · [安全与隐私](SECURITY.md) · [更新记录](CHANGELOG.md)
 
+</div>
+
+<table>
+<tr><td>
+
 把任务交给主智能体，它可以通过 CLI 或 MCP 检测本机产品，唤醒指定客户端，核对模型和工作目录，再把结果带回来。WorkBuddy 和商汤小浣熊支持在原桌面会话里继续交流。
+
+</td></tr>
+</table>
 
 ## 💬 给主智能体的一句话
 
 > 帮我安装 HuaHua-Technophile/Cross-Agent，检查这台电脑上有哪些可用的助手。把当前项目的测试失败原因交给小浣熊分析，只允许读文件，最后给我结论和证据。
 
 主智能体应先读取 [AGENTS.md](packages/cli/AGENTS.md)。首次使用产品时，请确认模型、思考强度和上下文窗口。以后沿用已保存的选择。将大任务拆给其他助手可能减少主模型处理的上下文，但每个产品有自己的用量和费用。只传必要材料，要求返回短结论或文件路径，再由主智能体复核。
+
+<a name="guide-2"></a>
 
 ## 🔍 能力边界
 
@@ -25,6 +48,8 @@ Cross-brand Native Desktop Agent Interoperability Framework
 | TRAE CN、华为码道、千问办公、讯飞 AStudio | 检测 | 只报告已知安装位置与进程状态 |
 
 横幅展示的图标不代表全部已接入。此项目为非官方 Windows 工具。主智能体须尊重授权目录和数据范围，目录参数本身无法隔离桌面工具权限。
+
+<a name="guide-3"></a>
 
 ## 📦 安装与卸载
 
@@ -53,6 +78,8 @@ cross-agent models workbuddy
 ```
 
 先确认所选模型支持的参数。将 `model`、`thinking`、`contextWindow` 和 `confirmed=true` 作为 JSON 传给 `configure 产品名`。没有开放的维度省略。临时覆盖不改变默认值，除非用户明确选择记住。禁止替换冲突扩展或擅自换用其他产品。
+
+<a name="guide-5"></a>
 
 ## 🚀 派单与续聊
 
@@ -92,6 +119,8 @@ $job | ConvertTo-Json -Compress | cross-agent send workbuddy --live
 ```
 
 小浣熊长任务可用 `cross-agent progress raccoon` 查询。在另一个进程中传入目录和 sessionId，新版派单也可用 requestId 查询。可用 after 锁定当前轮次。比较更新时间和工具计数，避免因侧栏提示“中断”而重复派单。原生桌面的恢复提示可能与外部 ACP 执行状态不同。[进度与权限说明](packages/raccoon/README.md#long-running-sessions)
+
+<a name="guide-6"></a>
 
 ## 🔌 可选集成
 
