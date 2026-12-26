@@ -208,7 +208,7 @@ function output(events,answer,model){
     for(const part of r.item===undefined?[r]:[r,r.item]){
       if(!part||typeof part!=='object'||Array.isArray(part)||part.error||part.is_error||part.isError||part.success===false||
         (part.permission_denials!==undefined&&(!Array.isArray(part.permission_denials)||part.permission_denials.length))||
-        [part.stop_reason,part.stopReason,part.finish_reason].some(x=>x!==undefined&&!['end_turn','stop','completed'].includes(x))||
+        [part.stop_reason,part.stopReason,part.finish_reason,part.finishReason].some(x=>x!==undefined&&!['end_turn','stop','completed'].includes(x))||
         (part.thread_id!==undefined&&part.thread_id!==first.thread_id)||
         [part.model,part.model_id].some(x=>x!==undefined&&x!==model))throw Error();
       if(part.turn_id!==undefined){

@@ -152,6 +152,7 @@ test('TRAE rejects failure, ID drift, missing terminal evidence and inconsistent
     x=>{x.events[4].status='in_progress'},
     x=>{x.events[4].stop_reason='cancelled'},
     x=>{x.events.at(-1).item={status:'failed'}},
+    x=>{x.events.at(-1).finishReason='cancelled'},
     x=>{x.events[1].item={type:'error'}},
     x=>{x.answer='private'},
     x=>{x.answer=null}
