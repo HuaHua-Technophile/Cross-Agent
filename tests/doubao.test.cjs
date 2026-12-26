@@ -26,7 +26,10 @@ function fixture(t){
   t.mock.method(cp,'spawnSync',(file,args,opts)=>{
     if(file!==exe)return f.unsigned?{status:1}:success('');
     if(args[0]==='--version')return success('doubao '+(f.version||'2.41.1'));
-    if(args[0]==='model')return success({type:'result',subtype:'success',is_error:false,result:{type:'model_list',models:f.models}});
+    if(args[0]==='model'){
+      f.onCatalog?.();
+      return success({type:'result',subtype:'success',is_error:false,result:{type:'model_list',models:f.models}});
+    }
     if(args[0]==='--export'){
       assert.deepEqual(args,['--export','12345']);
       return success(f.history);
@@ -34,7 +37,7 @@ function fixture(t){
     f.sends++;
     assert.equal(opts.shell,false);
     assert.equal(opts.input,task);
-    assert.deepEqual(args,['-C',cwd,'--model',model,'--effort','high','--permission-mode','ask_always','--json','-p','-']);
+    assert.deepEqual(args,['-C',q.cwd,'--model',model,'--effort','high','--permission-mode','ask_always','--json','-p','-']);
     return success(f.row);
   });
   return f;
@@ -87,4 +90,32 @@ test('Doubao preserves uncertain reservations and never leaks CLI diagnostics',w
   f.history[0].query='other';
   assert.throws(()=>run('send',f.q,true),/Do not resubmit/);
   assert.equal(f.sends,5);
+});
+
+test('Doubao rejects contradictory nested task and history receipts',windows,t=>{
+  const f=fixture(t),good=f.row;
+  for(const change of [{is_error:true},{isError:true},{success:false},{error:'private detail'},
+    {permission_denials:[{}]},{permission_denials:{}},{session_id:'666'},{model_id:'switched'}]){
+    f.q.requestId=randomUUID();
+    f.row={...good,result:{...good.result,...change}};
+    assert.throws(()=>run('send',f.q,true),e=>/Do not resubmit/.test(e.message)&&!e.message.includes('private'));
+    assert.throws(()=>run('send',f.q,true),/reserve/);
+  }
+  f.q.requestId=randomUUID();
+  f.row=good;
+  f.history[0].is_error=true;
+  assert.throws(()=>run('send',f.q,true),/Do not resubmit/);
+  assert.equal(f.sends,9);
+});
+
+test('Doubao validates the original folder identity after catalog lookup',windows,t=>{
+  const f=fixture(t);
+  f.q.cwd=path.join(f.q.cwd,'work');
+  fs.mkdirSync(f.q.cwd);
+  f.onCatalog=()=>{
+    fs.renameSync(f.q.cwd,f.q.cwd+'-old');
+    fs.mkdirSync(f.q.cwd);
+  };
+  assert.throws(()=>run('send',f.q,true),/Directory changed/);
+  assert.equal(f.sends,0);
 });

@@ -43,7 +43,10 @@ Cross-brand Native Desktop Agent Interoperability Framework
 | [商汤小浣熊](packages/raccoon/README.md) 1.3.7 | Box Agent 1.0.10 与 ACP | 原生会话、续聊和本机运行证据。服务端精确思考档位和窗口上限仍未独立验证 |
 | 豆包 CLI 2.41.1 | 实验性独立命令行 | 校验签名并列出模型，支持单轮派单与导出核对。需明确允许 CLI 历史，桌面侧栏与实际模型均未证实 |
 | Codex | 主智能体或可选工作区成员 | 可通过已有 OpenAgents 工作区参与讨论，使用独立临时 CLI 会话 |
-| TRAE CN、华为码道、千问办公、讯飞 AStudio | 检测 | 只报告已知安装位置与进程状态 |
+| TRAE CN | 独立 CLI | 查询模型，按只读沙箱预检 ACP 会话。预检通过后才允许单轮派单。Windows 沙箱不可用时停止 |
+| 华为码道 | CodeArts CLI | 检查签名和版本，查询受信目录下可用的模型。未开放派单 |
+| 千问办公 | 客户端内置 CLI | 查询版本、命令和 CLI 登录状态。未开放桌面派单 |
+| 讯飞 AStudio | Astron Code | 核对内置程序，检查 MCP 工具、CLI 登录状态与隔离模型目录。未开放派单 |
 
 横幅展示的图标不代表全部已接入。此项目为非官方 Windows 工具。主智能体须尊重授权目录和数据范围，目录参数本身无法隔离桌面工具权限。
 
@@ -52,6 +55,8 @@ Cross-brand Native Desktop Agent Interoperability Framework
 ## 📦 安装与卸载
 
 Windows 用户需要 Node.js 24.13+，WorkBuddy 另需 Python 3.11+ 和 PowerShell 7。目标客户端由用户自行安装和登录。v0.3.0 的 CLI 发布包已包含两款桌面适配器、豆包命令行入口和可选连接器。安装不修改客户端，不启动服务。
+
+本分支的自动构建另提供 7 个独立产品包和 1 个 OpenAgents 连接器。按需下载同一次构建中的 `cross-agent-产品名-版本.tgz` 和校验清单。产品名为 `workbuddy`、`raccoon`、`doubao`、`codearts`、`trae-cn`、`qwenwork` 或 `astudio`。安装单个产品包即可运行对应的 `cross-agent-产品名 doctor`。实际调用前必须检查回执中的版本、授权和可用能力。详情见[独立安装和工作区接入](integrations/openagents/README.md)。
 
 主智能体从 [v0.3.0 发布页](https://github.com/HuaHua-Technophile/Cross-Agent/releases/tag/v0.3.0) 下载 `cross-agent-cli-0.3.0.tgz` 和 `SHA256SUMS.txt`，核验后在独立工具目录安装，避免修改业务项目。以下命令在该目录执行。
 

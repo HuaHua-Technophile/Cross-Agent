@@ -3,7 +3,49 @@ const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_pro
 const {audit,staged}=require('./privacy.cjs');
 // Assemble the single-install CLI from explicit, audited sources. No OpenAgents
 // engine, SDK, GUI, user profile or bootstrap download belongs in this package.
-const connectorFiles=['connect','workspace','consumer','group','native-room','codex-chat'];
+const connectorFiles=['connect','workspace','consumer','group','native-room','codex-chat','host-path'];
+const drivers={doubao:'doubao',codearts:'coding-agents','trae-cn':'coding-agents',qwenwork:'office-agents',astudio:'office-agents'};
+const independent=[...Object.keys(drivers),'openagents'];
+const packages=['cli','workbuddy','raccoon',...independent];
+function standalone(root,name,stage){
+  if(!independent.includes(name))throw Error('Unknown connector');
+  const source=path.join(root,'packages','cli');
+  const {version,engines,license,repository,homepage,bugs,publishConfig}=JSON.parse(fs.readFileSync(path.join(source,'package.json')));
+  const bin='cross-agent-'+name;
+  const files=['index.cjs','README.md','LICENSE'];
+  fs.mkdirSync(stage,{recursive:true});
+  const copy=(base,file)=>fs.copyFileSync(path.join(base,file),path.join(stage,file),fs.constants.COPYFILE_EXCL);
+  copy(source,'LICENSE');
+  const pkg={name:'@cross-agent/'+name,version,main:'index.cjs',bin:{[bin]:'index.cjs'},files,engines,license,repository,homepage,bugs,publishConfig};
+  if(name==='openagents'){
+    const base=path.join(root,'integrations','openagents');
+    pkg.repository.directory='integrations/openagents';
+    for(const id of connectorFiles)files.push(id+'.cjs');
+    for(const f of files)if(f!=='LICENSE')copy(base,f);
+    pkg.peerDependencies={'@cross-agent/cli':version};
+    pkg.peerDependenciesMeta={'@cross-agent/cli':{optional:true}};
+  }else{
+    const file=drivers[name]+'.cjs';
+    files.push(file,'standalone.cjs');
+    copy(root+'/scripts','standalone.cjs');
+    copy(source,file);
+    const call=name==='doubao'?'driver.run':"(action,input,live)=>driver.run(action,'"+name+"',input,live)";
+    fs.writeFileSync(path.join(stage,'index.cjs'),`#!/usr/bin/env node
+'use strict';
+const driver=require('./${file}');
+const entry=require('./standalone.cjs')('${name}',${call});
+module.exports={run:entry.run};
+if(require.main===module)try{entry.main(process.argv.slice(2))}catch(e){console.error(e.message);process.exitCode=1}
+`,{flag:'wx'});
+    fs.writeFileSync(path.join(stage,'README.md'),`# ${pkg.name}
+
+Run \`${bin} doctor\` for local compatibility, then \`${bin} models\` to check the catalog. A successful executable check does not establish login, model access or desktop history. No app, desktop automation, account or workspace is bundled.
+
+${['doubao','trae-cn'].includes(name)?'For explicitly approved CLI-only work, pipe one JSON object with requestId (UUID), task, exact model and absolute cwd to '+bin+' send --cli-only --live. Never retry an uncertain result.':'This connector supports diagnostics only. Task submission is disabled.'}
+`,{flag:'wx'});
+  }
+  fs.writeFileSync(path.join(stage,'package.json'),JSON.stringify(pkg,null,2)+'\n',{flag:'wx'});
+}
 function assemble(root,stage){
   function copyPackage(product,destination){
     const from=path.resolve(root,'packages',product);
@@ -28,14 +70,19 @@ function assemble(root,stage){
 }
 function pack(root){
   const tmp=fs.mkdtempDisposableSync(path.join(require('node:os').tmpdir(),'cross-agent-pack-'));
-  try{assemble(root,tmp.path);packStages(root,tmp.path)}finally{tmp.remove()}
+  try{
+    const stage=path.join(tmp.path,'cli');
+    assemble(root,stage);
+    for(const name of independent)standalone(root,name,path.join(tmp.path,name));
+    packStages(root,stage);
+  }finally{tmp.remove()}
 }
 function packStages(root,stage){
   const out=path.resolve(process.env.CROSS_AGENT_PACK_DIR||'dist');
   fs.mkdirSync(out,{recursive:true});
   const pnpm=process.env.npm_execpath||'pnpm';
-  for(const name of ['cli','workbuddy','raccoon']){
-    const cwd=name==='cli'?stage:path.resolve(root,'packages',name);
+  for(const name of packages){
+    const cwd=name==='cli'?stage:independent.includes(name)?path.join(path.dirname(stage),name):path.resolve(root,'packages',name);
     const args=['pack','--pack-destination',out];
     if(/\.[cm]?js$/.test(pnpm))args.unshift(pnpm);
     cp.execFileSync(args[0]===pnpm?process.execPath:pnpm,args,{cwd,stdio:'inherit'});
@@ -54,9 +101,9 @@ function packStages(root,stage){
       if(entry!=='package/package.json'&&!data.equals(fs.readFileSync(path.join(cwd,entry.slice(8)))))
         throw Error('Package content mismatch: '+entry);
     }
-    if(name==='cli'){
-      for(const entry of fs.readdirSync(stage,{recursive:true})){
-        if(fs.statSync(path.join(stage,entry)).isFile()&&!names.includes('package/'+entry.split(path.sep).join('/')))
+    if(name==='cli'||independent.includes(name)){
+      for(const entry of fs.readdirSync(cwd,{recursive:true})){
+        if(fs.statSync(path.join(cwd,entry)).isFile()&&!names.includes('package/'+entry.split(path.sep).join('/')))
           throw Error('Missing bundled CLI entry: '+entry);
       }
     }
@@ -65,4 +112,4 @@ function packStages(root,stage){
 
 }
 if(require.main===module){staged();pack(process.cwd())}
-module.exports={pack,assemble};
+module.exports={pack,assemble,standalone,packages};

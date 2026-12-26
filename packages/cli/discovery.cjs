@@ -9,10 +9,10 @@ const products = [
   ['raccoon', '商汤小浣熊', 'native-desktop'],
   ['doubao', '豆包', 'cli-only'],
   ['codex', 'Codex', 'discovery-only'],
-  ['trae-cn', 'TRAE CN', 'discovery-only'],
-  ['codearts', 'CodeArts Agent', 'discovery-only'],
-  ['qwenwork', '千问办公', 'discovery-only'],
-  ['astudio', 'AStudio', 'discovery-only']
+  ['trae-cn', 'TRAE CN', 'cli-only'],
+  ['codearts', 'CodeArts Agent', 'diagnostics-only'],
+  ['qwenwork', '千问办公', 'diagnostics-only'],
+  ['astudio', 'AStudio', 'diagnostics-only']
 ];
 
 // Inspect only known installation locations and the current Windows session.
@@ -117,13 +117,15 @@ function discover() {
     const installed = flag(rows?.[id]?.installed);
     const running = installed===false && rows?.[id]?.running===true ? null : flag(rows?.[id]?.running);
     const dispatchSupported = route==='native-desktop' && platform==='win32';
-    const adapterAvailable = dispatchSupported && hasAdapter(id);
-    const readiness = !dispatchSupported ? 'unsupported' : installed===null ? 'unknown' :
+    const driver={doubao:'doubao','trae-cn':'coding-agents',codearts:'coding-agents',qwenwork:'office-agents',astudio:'office-agents'}[id];
+    const adapterAvailable = driver ? fs.existsSync(path.join(__dirname,driver+'.cjs')) : dispatchSupported && hasAdapter(id);
+    const readiness = driver&&platform==='win32'?(adapterAvailable?'unverified':'adapter-missing'):!dispatchSupported ? 'unsupported' : installed===null ? 'unknown' :
       !installed ? 'not-detected' : !adapterAvailable ? 'adapter-missing' : 'unverified';
-    const nextAction = dispatchSupported ? (installed!==true ? 'check-installation' :
+    const nextAction = driver&&platform==='win32'?(adapterAvailable?'doctor':'install-adapter'):dispatchSupported ? (installed!==true ? 'check-installation' :
       !adapterAvailable ? 'install-adapter' : 'doctor') : null;
     return {id,name,route,installed,running,dispatchSupported,adapterAvailable,readiness,nextAction,
-      ...(id==='doubao' ? {cliInstalled:flag(rows?.doubaoCli),requiresCliConsent:true} : {})};
+      ...(driver?{connector:'@cross-agent/'+id,cliOnlyRoute:route==='cli-only',requiresCliConsent:route==='cli-only'}:{}),
+      ...(id==='doubao' ? {cliInstalled:flag(rows?.doubaoCli)} : {})};
   });
   const partial = items.some(row=>row.installed===null || row.running===null || row.cliInstalled===null);
   return {platform,probe:platform!=='win32'?'unsupported':!rows?'unavailable':partial?'partial':'ok',products:items};

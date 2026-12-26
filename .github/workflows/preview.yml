@@ -74,7 +74,7 @@ jobs:
           assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',v)
           sha=os.environ['SOURCE_SHA']
           assert data['commit']==sha and data['tag'] is None
-          names=[f'cross-agent-{k}-{v}.tgz' for k in ('cli','workbuddy','raccoon')]
+          names=[f'cross-agent-{k}-{v}.tgz' for k in ('cli','workbuddy','raccoon','doubao','codearts','trae-cn','qwenwork','astudio','openagents')]
           assert data['products']==names
           items=list(pathlib.Path('.').iterdir())
           assert {p.name for p in items}==set(names+['build.json','SHA256SUMS.txt'])
@@ -107,7 +107,7 @@ jobs:
             gh release create "$TAG" --target "$SOURCE_SHA" --draft --prerelease --latest=false --title "$title" --notes-file ../notes.md ./*
           fi
           gh release view "$TAG" --json assets > ../assets.json
-          jq -e '.assets|length==5' ../assets.json
+          jq -e '.assets|length==11' ../assets.json
           for f in *; do
             sha="sha256:$(sha256sum "$f"|cut -d' ' -f1)"
             jq -e --arg f "$f" --arg sha "$sha" 'any(.assets[];.name==$f and .digest==$sha)' ../assets.json

@@ -2,7 +2,11 @@
 
 Cross-Agent 可独立处理本机派单。用户已经使用 OpenAgents 时，主智能体可以选择连接现有工作区。连接器使用 HTTP API，安装时不会下载 OpenAgents、创建工作区、启动服务或修改界面。个人账号、团队权限和 GUI 由原平台管理。
 
-使用正式发布的 CLI 包或完整源码。Node.js 24.13+。真实任务需先按[主智能体指南](../../packages/cli/AGENTS.md)配置目标产品。
+## 独立安装
+
+使用 Node.js 24.13+。从同一份 GitHub 构建下载 `cross-agent-openagents-版本.tgz` 和 `SHA256SUMS.txt`，校验后用 `pnpm add --ignore-scripts ./cross-agent-openagents-版本.tgz` 安装。仅查询工作区、发帖和读取讨论串时，独立安装连接器即可。下文命令中的 `cross-agent openagents` 可替换为 `pnpm exec cross-agent-openagents`。
+
+消费任务、参与群聊或监听消息时，还需要在同一个工具目录安装版本一致的 Cross-Agent CLI。主 CLI 已含连接器。两种安装方式任选一种，避免同一条消息被重复处理。首次接入先读[主智能体指南](https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/packages/cli/AGENTS.md)。
 
 | 方向 | 操作 | 数据边界 |
 | --- | --- | --- |
@@ -60,7 +64,20 @@ $approval = @{
 $approval | ConvertTo-Json -Compress | cross-agent openagents consumer send raccoon --live --allow-dir $approvedDirectory
 ```
 
-产品参数可选 raccoon 或 workbuddy。真实任务会使用该产品已保存的偏好，可能耗费额度或调用工具。工作目录无法限制客户端所有工具的权限。续聊时用新消息，去掉 title，改传上轮回执的 sessionId 和 after（上轮 runId）。工作区 thread 只用于归组。
+桌面任务可选 raccoon 或 workbuddy。真实任务会使用该产品已保存的偏好，可能耗费额度或调用工具。工作目录无法限制客户端所有工具的权限。续聊时用新消息，去掉 title，改传上轮回执的 sessionId 和 after（上轮 runId）。工作区 thread 只用于归组。
+
+## 其他产品的诊断与单轮派单
+
+`doctor` 和 `models` 支持以上两款产品，也支持 `doubao`、`trae-cn`、`codearts`、`qwenwork`、`astudio`。工作区消息必须和本机选定的命令完全一致，例如 `models trae-cn`。空模型列表要结合原因字段判断。
+
+豆包和 TRAE CN 可单独申请命令行任务。审批对象只保留 `workspaceId`、`thread`、`eventId`、`sender`、`text` 和 `confirmed=true`。必须在本机指定产品、工作目录和模型。工作区消息不能选择模型或扩大权限。
+
+```powershell
+$approval | ConvertTo-Json -Compress | cross-agent openagents consumer send doubao --live --allow-dir $approvedDirectory --cli-only --model $approvedModel --thinking high
+$approval | ConvertTo-Json -Compress | cross-agent openagents consumer send trae-cn --live --allow-dir $approvedDirectory --cli-only --model $approvedModel
+```
+
+每条消息只选已批准的一种产品。豆包用 CLI 导出记录核对回答。TRAE CN 先检查只读沙箱，再核对事件与最终文件。两条路径均不保证桌面侧栏可见或服务端实际使用了指定模型。华为码道、千问办公和 AStudio 只开放诊断。
 
 同一工作区同一串内，一条消息发往同一产品会生成固定请求 ID。防重依赖执行机上的适配器记录。多台机器请指定唯一执行者。超时或回执不确定时先查原会话，勿重派。复核后可通过 reply 分享结论，避免公开完整桌面回执。
 

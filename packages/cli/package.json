@@ -30,6 +30,8 @@
     "desktop.cjs",
     "discovery.cjs",
     "doubao.cjs",
+    "coding-agents.cjs",
+    "office-agents.cjs",
     "AGENTS.md"
   ],
   "repository": {

@@ -16,8 +16,7 @@ const only=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.k
 const requireTrue=(ok,message)=>{if(!ok)throw Error(message)};
 const hash=(...items)=>createHash('sha256').update(JSON.stringify(items)).digest('hex');
 const query=args=>new URLSearchParams(args).toString();
-const cli=fs.existsSync(path.join(__dirname,'../index.cjs'))?
-  path.join(__dirname,'../index.cjs'):path.resolve(__dirname,'../../packages/cli/index.cjs');
+const {hostPath}=require('./host-path.cjs');
 
 function transport(env){
   const {CROSS_AGENT_OA_WORKSPACE:id,CROSS_AGENT_OA_URL:url,CROSS_AGENT_OA_TOKEN:token,CROSS_AGENT_OA_BEARER:bearer}=env;
@@ -176,6 +175,7 @@ function localState(connection,cfg,dir,base){
 }
 
 function adapters(cfg,dir){
+  const cli=hostPath();
   const desktop=cfg.agents.some(n=>n!=='codex')&&require(path.join(path.dirname(cli),'desktop.cjs')).createDesktop({cwd:dir,cli});
   const codex=cfg.codex&&require('./codex-chat.cjs').createCodex(cfg.codex);
   return {

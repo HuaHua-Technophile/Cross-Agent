@@ -47,9 +47,28 @@ function result(raw,kind) {
   let row;
   try{row=JSON.parse(raw)}catch{throw Error('Unexpected Doubao response.')}
   if(row?.type!=='result'||row.subtype!=='success'||row.is_error!==false||row.result?.type!==kind||
-    (row.permission_denials!==undefined && (!Array.isArray(row.permission_denials)||row.permission_denials.length)))
+    [row,row.result].some(contradictory))
     throw Error('Doubao did not confirm success.');
   return row;
+}
+
+function contradictory(part){
+  return !part||part.error||part.is_error||part.isError||part.success===false||
+    (part.permission_denials!==undefined&&(!Array.isArray(part.permission_denials)||part.permission_denials.length));
+}
+
+function guardDirectory(cwd){
+  let before;
+  try{
+    before=fs.statSync(cwd,{bigint:true});
+    if(!before.isDirectory()||path.relative(cwd,fs.realpathSync.native(cwd)))throw Error();
+  }catch{throw Error('Require an existing physical working directory.')}
+  return ()=>{
+    try{
+      const current=fs.statSync(cwd,{bigint:true});
+      if(!current.isDirectory()||current.dev!==before.dev||current.ino!==before.ino||path.relative(cwd,fs.realpathSync.native(cwd)))throw Error();
+    }catch{throw Error('Directory changed. No dispatch.')}
+  };
 }
 
 function catalog(exe) {
@@ -85,6 +104,7 @@ function run(action,q={},live=false){
      !text(q.requestId)||!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(q.requestId)||
      !text(q.cwd)||!path.isAbsolute(q.cwd)||!(/^[a-z]:[\\/]/i.test(q.cwd))))
     throw Error('Require --cli-only --live, absolute local cwd, task, exact model ID and UUID requestId.');
+  const verify=action==='send'?guardDirectory(q.cwd):null;
   const info=check();
   if(action==='doctor')return info;
   if(!info.compatible)throw Error('Require the signed Doubao CLI 2.41.1 on Windows.');
@@ -94,21 +114,24 @@ function run(action,q={},live=false){
   const item=list.items.find(x=>x.id===q.model);
   if(!item||(q.thinking!==undefined&&!item.thinkingLevels.includes(q.thinking)))
     throw Error('Unsupported Doubao model or effort. Check models and obtain approval.');
-  let cwd;
-  try{cwd=fs.realpathSync.native(q.cwd);if(path.relative(cwd,q.cwd)||!fs.statSync(cwd).isDirectory())throw Error()}
-  catch{throw Error('Require an existing physical working directory.')}
+  verify();
+  const cwd=fs.realpathSync.native(q.cwd);
   const file=reserve(q.requestId);
   try{
     const args=['-C',cwd,'--model',item.id,...(q.thinking?['--effort',q.thinking]:[]),
       '--permission-mode','ask_always','--json','-p','-'];
+    verify();
     const row=result(invoke(exe,args,q.task,600000),'text');
+    verify();
     const sessionId=row.session_id,answer=row.result.content;
     if(!text(sessionId)||!/^\d{1,32}$/.test(sessionId)||!text(answer)||
+       (row.result.session_id!==undefined&&row.result.session_id!==sessionId)||
        [row.model_id,row.result.model_id].some(id=>id!==undefined&&id!==item.id))throw Error();
     fs.writeFileSync(file,JSON.stringify({status:'review',sessionId}));
     const turns=JSON.parse(invoke(exe,['--export',sessionId]));
-    if(!Array.isArray(turns)||turns.length!==1||normalize(turns[0].query)!==normalize(q.task)||
+    if(!Array.isArray(turns)||turns.length!==1||contradictory(turns[0])||normalize(turns[0].query)!==normalize(q.task)||
        normalize(turns[0].response)!==normalize(answer))throw Error();
+    verify();
     fs.writeFileSync(file,JSON.stringify({status:'confirmed',sessionId}));
     return {...evidence,requestId:q.requestId,sessionId,sessionEvidence:'cli-export',answer,
       model:item.id,modelEvidence:'requested',modelCheck:'unverified',thinking:q.thinking??null};

@@ -17,7 +17,7 @@
 
 <div align="center">
 
-A host agent discovers installed Windows harnesses, checks the selected adapter and wakes the requested product. WorkBuddy and SenseTime Raccoon support native desktop sessions and continuation. Doubao is an opt-in CLI-only route. Discovery of other programs does not imply dispatch support.
+A host agent discovers installed Windows harnesses, checks the selected adapter and wakes the requested product. WorkBuddy and SenseTime Raccoon support native desktop sessions and continuation. Doubao and TRAE CN support explicitly approved CLI-only requests. TRAE requires a working read-only sandbox. CodeArts, Qwen Work and AStudio provide diagnostics.
 
 </div>
 
@@ -25,7 +25,7 @@ A host agent discovers installed Windows harnesses, checks the selected adapter 
 
 ## 📦 Installation
 
-Install the verified CLI tarball from GitHub Releases in a dedicated tool directory. It includes both native adapters and uses no install hooks. Node.js 24.13+ is required. WorkBuddy also needs Python 3.11+ and PowerShell 7.
+Branch builds also provide standalone packages for seven products and the OpenAgents connector. Check the release manifest before installing. Install the verified CLI tarball from GitHub Releases in a dedicated tool directory. It includes both native adapters and uses no install hooks. Node.js 24.13+ is required. WorkBuddy also needs Python 3.11+ and PowerShell 7.
 
 ```powershell
 pnpm add --ignore-scripts ./cross-agent-cli-0.3.0.tgz
