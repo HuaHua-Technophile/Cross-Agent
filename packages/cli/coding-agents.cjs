@@ -267,14 +267,19 @@ function run(action,name,q={},live=false){
   reserve(q.requestId);
   let failure='unconfirmed';
   try{
-    const temp=fs.mkdtempDisposableSync(path.join(os.tmpdir(),'ca-trae-'));
+    // Windows TEMP may use an 8.3 alias. Resolve the trusted parent before
+    // comparing the child path, while still rejecting a swapped output path.
+    const temp=fs.mkdtempDisposableSync(path.join(fs.realpathSync.native(os.tmpdir()),'ca-trae-'));
     try{
-      const file=path.join(temp.path,'final.txt');
+      const outputDir=fs.realpathSync.native(temp.path);
+      const checkOutput=guardDirectory(outputDir);
+      const file=path.join(outputDir,'final.txt');
       verify();
       const r=invoke(exe,['-a','never','exec','-C',cwd,'-m',q.model,'--sandbox','read-only',
         '--ephemeral','--json','--output-last-message',file,'-'],cwd,q.task,600000);
       verify();
       if(r.status!==0||r.error){failure=reason(r);throw Error()}
+      checkOutput();
       const stat=fs.lstatSync(file);
       if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>8*1024*1024||path.relative(fs.realpathSync.native(file),file))throw Error();
       const row=output(r.stdout,fs.readFileSync(file,'utf8'),q.model);

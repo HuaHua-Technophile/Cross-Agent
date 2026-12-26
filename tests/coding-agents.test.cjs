@@ -103,6 +103,17 @@ test('TRAE preflight fails closed before conveying the task when the sandbox or 
   assert.equal(f.launches,0);
 });
 
+test('TRAE resolves an aliased Windows TEMP before verifying the output file',win,t=>{
+  const f=fixture(t);
+  const parent=path.join(f.q.cwd,'actual-temp'),alias=path.join(f.q.cwd,'temp-link');
+  fs.mkdirSync(parent);
+  fs.symlinkSync(parent,alias,'junction');
+  t.mock.method(os,'tmpdir',()=>alias);
+  const row=run('send','trae-cn',f.q,true);
+  assert.equal(row.answer,'OK');
+  assert.deepEqual(fs.readdirSync(parent),[]);
+});
+
 test('TRAE one shot requires final file, model and full turn evidence and deduplicates',win,t=>{
   const f=fixture(t);
   const row=run('send','trae-cn',f.q,true);
