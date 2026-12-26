@@ -1,4 +1,4 @@
-![Cross-Agent 桌面智能体互操作](assets/banner.svg)
+![Cross-Agent 桌面智能体互操作](https://cdn.jsdelivr.net/gh/HuaHua-Technophile/Cross-Agent@main/assets/banner.svg)
 
 <h1 align="center"><a name="cross-agent--跨品牌原生桌面智能体互操作框架"></a>🔗 Cross-Agent · 跨品牌原生桌面智能体互操作框架</h1>
 

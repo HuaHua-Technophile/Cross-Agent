@@ -1,4 +1,4 @@
-![Cross-Agent desktop interoperability](assets/banner.svg)
+![Cross-Agent desktop interoperability](https://cdn.jsdelivr.net/gh/HuaHua-Technophile/Cross-Agent@main/assets/banner.svg)
 
 <h1 align="center"><a name="cross-agent--cross-brand-native-desktop-agent-interoperability-framework"></a>🔗 Cross-Agent · Cross-brand Native Desktop Agent Interoperability Framework</h1>
 

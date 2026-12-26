@@ -7,7 +7,8 @@ const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
 test('Both READMEs use the same self-contained SVG banner',()=>{
   const svg=read('assets/banner.svg');
   for(const name of ['README.md','README.en.md']){
-    assert.match(read(name),/^!\[.+\]\(assets\/banner\.svg\)/);
+    const banner = read(name).match(/^!\[[^\n]+\]\(([^)]+)\)/);
+    assert.equal(banner?.[1], "https://cdn.jsdelivr.net/gh/HuaHua-Technophile/Cross-Agent@main/assets/banner.svg");
   }
   const icons={
     'astudio':'01e2696f2c29d99a6ec3b113072393dc9520cf6cad3523d7b710b4ce96ac8345',
