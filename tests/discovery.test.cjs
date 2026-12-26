@@ -30,6 +30,21 @@ test('bundle discovery rejects a stale manifest, a missing bundled adapter and u
   assert.throws(()=>componentPath('raccoon'));
   write('@cross-agent/raccoon','0.1.0');
   assert.equal(componentPath('raccoon'),entry);
+  // Retain an alias in __dirname, as on a Windows runner using short TEMP paths.
+  const alias=path.join(root,'alias');
+  const real=path.join(root,'app');
+  fs.mkdirSync(real);
+  for(const name of ['discovery.cjs','package.json','adapters'])fs.renameSync(path.join(root,name),path.join(real,name));
+  fs.symlinkSync(real,alias,'junction');
+  const check=()=>cp.spawnSync(process.execPath,['--preserve-symlinks','-e',
+    "require(process.argv[1]).componentPath('raccoon')",path.join(alias,'discovery.cjs')],
+    {windowsHide:true,encoding:'utf8',timeout:10000});
+  assert.equal(check().status,0);
+  const child=path.join(real,'adapters','raccoon');
+  const foreign=path.join(root,'foreign');
+  fs.renameSync(child,foreign);
+  fs.symlinkSync(foreign,child,'junction');
+  assert.notEqual(check().status,0);
 });
 function fixture(t,platform='win32') {
   const previous=Object.getOwnPropertyDescriptor(process,'platform');

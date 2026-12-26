@@ -103,12 +103,13 @@ function componentPath(id) {
   if(!['raccoon','workbuddy','openagents'].includes(id))throw Error('Unknown component');
   const cli=require('./package.json');
   const oa=id==='openagents';
-  const bundled=fs.existsSync(path.join(__dirname,'adapters'));
+  const base=fs.realpathSync.native(__dirname);
+  const bundled=fs.existsSync(path.join(base,'adapters'));
   let dir;
-  if(bundled)dir=oa?path.join(__dirname,id):path.join(__dirname,'adapters',id);
+  if(bundled)dir=oa?path.join(base,id):path.join(base,'adapters',id);
   else{
-    const parent=path.dirname(__dirname);
-    if(path.basename(parent)==='packages'&&path.basename(__dirname)==='cli'){
+    const parent=path.dirname(base);
+    if(path.basename(parent)==='packages'&&path.basename(base)==='cli'){
       const root=path.dirname(parent);
       const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
       if(pkg.name!=='cross-agent-workspace'||pkg.version!==cli.version)throw Error('Workspace mismatch');
