@@ -15,13 +15,11 @@
 
 </div>
 
-<table>
-<tr><td>
+<div align="center">
 
 A host agent discovers installed Windows harnesses, checks the selected adapter and wakes the requested product. WorkBuddy and SenseTime Raccoon support native desktop sessions and continuation. Doubao is an opt-in CLI-only route. Discovery of other programs does not imply dispatch support.
 
-</td></tr>
-</table>
+</div>
 
 <a name="guide-1"></a>
 

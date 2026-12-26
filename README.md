@@ -21,13 +21,11 @@ Cross-brand Native Desktop Agent Interoperability Framework
 
 </div>
 
-<table>
-<tr><td>
+<div align="center">
 
 把任务交给主智能体，它可以通过 CLI 或 MCP 检测本机产品，唤醒指定客户端，核对模型和工作目录，再把结果带回来。WorkBuddy 和商汤小浣熊支持在原桌面会话里继续交流。
 
-</td></tr>
-</table>
+</div>
 
 ## 💬 给主智能体的一句话
 
@@ -134,4 +132,4 @@ $job | ConvertTo-Json -Compress | cross-agent send workbuddy --live
 - `pnpm test` 运行离线测试，`pnpm run test:desktop` 还需兼容的小浣熊安装，使用测试账号目录和模拟进程。
 - [贡献指南](CONTRIBUTING.md) · [本地发布检查](docs/release.md) · [Apache-2.0](LICENSE)
 
-产品名及商标归各自权利人所有。[横幅](assets/banner.svg)用 SVG 绘制，豆包、商汤小浣熊、千问办公、Trae CN、AStudio、CodeArts Agent 和 WorkBuddy 使用各自 Windows 客户端的原图标，其余品牌图标取自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，详见[图标许可](assets/icons-LICENSE.txt)。英文产品名使用 [Inter 字体](assets/inter-LICENSE.txt) 转曲。
+产品名及商标归各自权利人所有。[横幅](https://cdn.jsdelivr.net/gh/HuaHua-Technophile/Cross-Agent@main/assets/banner.svg)用 SVG 绘制，豆包、商汤小浣熊、千问办公、Trae CN、AStudio、CodeArts Agent 和 WorkBuddy 使用各自 Windows 客户端的原图标，其余品牌图标取自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，详见[图标许可](assets/icons-LICENSE.txt)。英文产品名使用 [Inter 字体](assets/inter-LICENSE.txt) 转曲。
