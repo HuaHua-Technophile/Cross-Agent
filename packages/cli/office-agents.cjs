@@ -60,6 +60,11 @@ function qwen(exe,dir) {
     reason:'no-verified-desktop-submit',catalogSource:'unavailable'};
 }
 
+function cleanResponse(row){
+  return !!row&&typeof row==='object'&&!Array.isArray(row)&&!row.error&&!row.isError&&!row.is_error&&
+    row.success!==false&&(row.code==null||[0,200,'0','200'].includes(row.code));
+}
+
 // Query only the vendor's CLI in the current Windows profile. Never read a
 // credential file or pass caller tokens, URLs, proxy flags or key overrides.
 // QwenWork's "user me" can contact its official service. Never query wallets.
@@ -80,10 +85,13 @@ function cliAuth(name,exe,dir) {
     if(result.status===1&&/not logged in|authentication failed|please login first|please log in first/i.test(status))
       return 'not-logged-in';
     if(result.status!==0)return 'unverified';
-    if(astronCli)return /^logged in (with|using)\s/i.test(status)?'logged-in':'unverified';
+    if(astronCli)return /^logged in (with|using)\s/i.test(status)&&
+      !/not logged in|authentication failed|please log ?in first/i.test(status)?'logged-in':'unverified';
     const row=JSON.parse(result.stdout);
-    if(!row||row.error||row.success===false||row.code!=null&&![0,200,'0','200'].includes(row.code))return 'unverified';
-    const user=row.data??row;
+    if(!cleanResponse(row))return 'unverified';
+    const user=Object.hasOwn(row,'data')?row.data:row;
+    if(!cleanResponse(user)||[row,user].some(x=>x.loggedIn===false||x.isLoggedIn===false||
+       x.authenticated===false||x.login===false||['failed','error','unauthorized','expired'].includes(x.status)))return 'unverified';
     const id=user.userId??user.user_id??user.id;
     return (typeof id==='string'&&id.trim()||Number.isSafeInteger(id)&&id>0)?'logged-in':'unverified';
   } catch {return 'unverified'}
@@ -105,7 +113,7 @@ function query(exe,dir,mcp) {
       try {
         const msg=JSON.parse(line);
         if (msg.id===undefined) return;
-        if (msg.id!==phase||msg.error||!msg.result||msg.method) return fail();
+        if (msg.id!==phase||!cleanResponse(msg)||!cleanResponse(msg.result)||msg.method) return fail();
         if (phase===1) {
           if (mcp && (msg.result.protocolVersion!==protocol||!msg.result.capabilities?.tools)) return fail();
           phase=2;
@@ -127,18 +135,23 @@ function query(exe,dir,mcp) {
   });
 }
 
+function completeResponse(response){
+  return cleanResponse(response)&&!response.nextCursor&&!response.next_cursor;
+}
 function checkTools(response) {
-  if (!Array.isArray(response?.tools)) return false;
+  if (!completeResponse(response)||!Array.isArray(response.tools)) return false;
   const [start,reply]=tools.map(name=>{
     const entries=response.tools.filter(x=>x?.name===name);
     return entries.length===1 ? entries[0].inputSchema?.properties : null;
   });
-  return !!(start?.prompt&&start.cwd&&start.model&&Array.isArray(start.sandbox?.enum)&&start.sandbox.enum.includes('read-only')&&
-    reply?.prompt&&(reply.threadId||reply.conversationId));
+  const schema=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+  return [start?.prompt,start?.cwd,start?.model,reply?.prompt].every(schema)&&
+    Array.isArray(start?.sandbox?.enum)&&start.sandbox.enum.includes('read-only')&&
+    (schema(reply?.threadId)||schema(reply?.conversationId));
 }
 
 function modelItems(response) {
-  if (!Array.isArray(response?.data)||response.nextCursor||response.data.length>100) throw Error('Incomplete catalog');
+  if (!completeResponse(response)||!Array.isArray(response.data)||response.data.length>100) throw Error('Incomplete catalog');
   const seen=new Set();
   return response.data.map(row=>{
     const id=row?.id;
@@ -185,6 +198,7 @@ function run(action,name,q={},live=false) {
     // Keep only the real home path for locating the bundled binary. The vendor runs with a fresh home.
     const out=JSON.parse(invoke(process.execPath,[__filename,'--probe-astron',action],scratch.path,'',
       {USERPROFILE:os.homedir()}));
+    if(!cleanResponse(out))throw Error('Unconfirmed capability');
     if (action==='models') out.items=modelItems({data:out.items});
     return {...base,compatible:true,version:'1.0.9-rc.3',transport:'mcp-stdio',tools:[...tools],
       identityCheck:'pinned-sha256',reason:'desktop-auth-and-history-unverified',

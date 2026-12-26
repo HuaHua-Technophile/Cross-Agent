@@ -129,9 +129,27 @@ async function probeAcp(model){
   });
   return checkTransport(child,model);
 }
+function failedPart(part){
+  return !part||typeof part!=='object'||Array.isArray(part)||part.error||part.is_error||
+    part.isError||part.success===false||part.cancelled||part.canceled||
+    [part.exit_code,part.exitCode].some(x=>x!=null&&x!==0)||
+    [part.permission_denials,part.permissionDenials].some(x=>x!==undefined&&(!Array.isArray(x)||x.length))||
+    [part.stop_reason,part.stopReason,part.finish_reason,part.finishReason].some(
+      x=>x!==undefined&&!['end_turn','stop','completed'].includes(x));
+}
+function failedAcp(part,model,phase,session){
+  const final=phase===3;
+  const states=final?['closed','completed','success','succeeded','done','ok']:
+    ['ready','initialized','created','active','completed','success','succeeded','ok'];
+  return failedPart(part)||(part.status!==undefined&&!states.includes(part.status))||
+    (part.success!==undefined&&part.success!==true)||
+    (part.closed!==undefined&&part.closed!==final)||
+    [part.model,part.modelId,part.model_id].some(x=>x!==undefined&&x!==model)||
+    (session&&[part.sessionId,part.session_id].some(x=>x!==undefined&&x!==session));
+}
 function checkTransport(child,model){
   return new Promise(resolve=>{
-    let stderr='',expected=1,closed=false,failed=false,matching=false,initialized=false;
+    let stderr='',expected=1,closed=false,failed=false,matching=false,initialized=false,session;
     const stop=()=>{failed=true;child.kill()};
     const timer=setTimeout(stop,25000);
     child.on('error',stop);
@@ -152,8 +170,9 @@ function checkTransport(child,model){
           if(m.id!==undefined)send({id:m.id,error:{code:-32601,message:'No host callbacks'}});
           return;
         }
-        if(m.id!==expected++||m.error!=null||!m.result||typeof m.result!=='object'||Array.isArray(m.result)||
-           m.result.error!=null||m.result.isError||m.result.success===false){
+        const invalid=part=>failedAcp(part,model,m.id,m.id===2?m.result?.sessionId:session);
+        if(m.id!==expected++||m.error!=null||invalid(m)||invalid(m.result)||
+           (m.result._meta!==undefined&&invalid(m.result._meta))){
           failed=true;
           stderr=(stderr+String(m.error?.message||'')).slice(-8192);
           return child.stdin.end();
@@ -165,14 +184,13 @@ function checkTransport(child,model){
         }else if(m.id===2){
           const {sessionId,configOptions}=m.result;
           if(!uid(sessionId))return stop();
+          session=sessionId;
           const options=Array.isArray(configOptions)?configOptions.filter(x=>x?.id==='model'):[];
           matching=options.length===1&&options[0].currentValue===model;
           rpc(3,'session/close',{sessionId});
         }else if(m.id===3){
           // The ACP close acknowledgement is an empty object with optional metadata.
-          const meta=m.result._meta;
-          if(Object.keys(m.result).some(key=>key!=='_meta')||
-             (meta!=null&&(typeof meta!=='object'||Array.isArray(meta)||meta.error!=null||meta.isError||meta.success===false)))
+          if(Object.keys(m.result).some(key=>key!=='_meta'))
             return stop();
           closed=true;child.stdin.end();
         }
@@ -206,14 +224,13 @@ function output(events,answer,model){
     if(!r||typeof r!=='object'||
        (r.status!==undefined&&!(i===records.length-1?['completed','success']:['completed','started','in_progress','success']).includes(r.status)))throw Error();
     for(const part of r.item===undefined?[r]:[r,r.item]){
-      if(!part||typeof part!=='object'||Array.isArray(part)||part.error||part.is_error||part.isError||part.success===false||
-        (part.permission_denials!==undefined&&(!Array.isArray(part.permission_denials)||part.permission_denials.length))||
-        [part.stop_reason,part.stopReason,part.finish_reason,part.finishReason].some(x=>x!==undefined&&!['end_turn','stop','completed'].includes(x))||
-        (part.thread_id!==undefined&&part.thread_id!==first.thread_id)||
-        [part.model,part.model_id].some(x=>x!==undefined&&x!==model))throw Error();
-      if(part.turn_id!==undefined){
-        if(!valid(part.turn_id)||(turnId&&turnId!==part.turn_id))throw Error();
-        turnId=part.turn_id;
+      if(failedPart(part)||
+        [part.thread_id,part.threadId].some(x=>x!==undefined&&x!==first.thread_id)||
+        [part.model,part.model_id,part.modelId].some(x=>x!==undefined&&x!==model))throw Error();
+      for(const key of [part.turn_id,part.turnId]){
+        if(key===undefined)continue;
+        if(!valid(key)||(turnId&&turnId!==key))throw Error();
+        turnId=key;
       }
     }
     if(i<2||i===records.length-1){
@@ -224,8 +241,7 @@ function output(events,answer,model){
     if(!it||!token(it.id)||!token(it.type)||done.has(it.id)||it.error||
        ['error','failed','cancelled','denied','interrupted'].includes(it.type)||
        (active.has(it.id)&&active.get(it.id)!==it.type)||
-       (it.status!==undefined&&!(r.type==='item.completed'?['completed','success']:['started','in_progress','pending']).includes(it.status))||
-       (it.exit_code!=null&&it.exit_code!==0))throw Error();
+       (it.status!==undefined&&!(r.type==='item.completed'?['completed','success']:['started','in_progress','pending']).includes(it.status)))throw Error();
     if(r.type==='item.started'){
       if(active.has(it.id))throw Error();
       active.set(it.id,it.type);

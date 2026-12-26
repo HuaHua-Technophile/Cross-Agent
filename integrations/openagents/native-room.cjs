@@ -16,7 +16,8 @@ const stop=/^(?:停止讨论|停止|结束讨论|\/stop|stop)[。！!]?$/i;
 
 function admit(e,owner){
   if(!clean(e)||e.source!=='human:'+owner||e.payload.sender_type!=='human'||
-     e.payload.sender_id!==owner||typeof e.target!=='string'||!e.target.startsWith('channel/')||e.payload.content.length>3200)return;
+     e.payload.sender_id!==owner||(e.payload.sender_email && e.payload.sender_email!==owner)||
+     typeof e.target!=='string'||!e.target.startsWith('channel/')||e.payload.content.length>3200)return;
   const ch=e.target.slice(8),text=e.payload.content.trim();
   if(!channel(ch))return;
   if(stop.test(text))return {ch,stop:true};

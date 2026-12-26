@@ -101,6 +101,11 @@ test('AStudio protocol checks reject stale tools, unsafe schemas and incomplete 
   const tool={name:'codex',inputSchema:{properties:{prompt:{},model:{},cwd:{},sandbox:{enum:['read-only']}}}};
   const reply={name:'codex-reply',inputSchema:{properties:{prompt:{},threadId:{}}}};
   assert(checkTools({tools:[tool,reply]}));
+  for(const partial of [{nextCursor:'more'}, {next_cursor:'more'}, {isError:true},{error:'failed'}, {success:false}]){
+    assert(!checkTools({tools:[tool,reply],...partial}));
+    assert.throws(()=>modelItems({data:[],...partial}));
+  }
+  assert(!checkTools({tools:[{...tool,inputSchema:{properties:{...tool.inputSchema.properties,prompt:'bad'}}},reply]}));
   assert(!checkTools({tools:[tool,tool,reply]}));
   assert(!checkTools({tools:[tool]}));
   tool.inputSchema.properties.sandbox.enum=['workspace-write'];
@@ -132,6 +137,12 @@ test('QwenWork doctor returns only a bounded CLI login verdict and never queries
     [{status:1,stderr:'private network unavailable'},'unverified'],
     [{status:1,error:Error('timeout'),stderr:'not logged in'},'unverified'],
     [{status:0,stdout:'{"data":{"userId":"private"}}'},'logged-in'],
+    [{status:0,stdout:'{"data":{"userId":"private","success":false}}'},'unverified'],
+    [{status:0,stdout:'{"data":{"id":"private","error":"denied"}}'},'unverified'],
+    [{status:0,stdout:'{"data":{"id":"private","code":401}}'},'unverified'],
+    [{status:0,stdout:'{"data":{"id":"private","isLoggedIn":false}}'},'unverified'],
+    [{status:0,stdout:'{"status":"expired","data":{"id":"private"}}'},'unverified'],
+    [{status:0,stdout:'{"data":null,"id":"private"}'},'unverified'],
     [{status:0,stdout:'{"success":false,"id":"private"}'},'unverified'],
     [{status:0,stdout:'{"code":401,"id":"private"}'},'unverified'],
     [{status:0,stdout:'private'},'unverified']

@@ -9,6 +9,28 @@ const path=require('node:path');
 const {discover}=require('../packages/cli/discovery.cjs');
 
 const ids=['workbuddy','raccoon','doubao','codex','trae-cn','codearts','qwenwork','astudio'];
+test('bundle discovery rejects a stale manifest, a missing bundled adapter and unrelated names',t=>{
+  const dir=fs.mkdtempDisposableSync(path.join(os.tmpdir(),'ca-component-'));
+  t.after(()=>dir.remove());
+  const root=fs.realpathSync.native(dir.path);
+  const adapter=path.join(root,'adapters','raccoon');
+  fs.mkdirSync(adapter,{recursive:true});
+  const copy=path.join(root,'discovery.cjs');
+  fs.copyFileSync(require.resolve('../packages/cli/discovery.cjs'),copy);
+  fs.writeFileSync(path.join(root,'package.json'),JSON.stringify({name:'@cross-agent/cli',version:'0.1.0'}));
+  const entry=path.join(adapter,'index.cjs');
+  fs.writeFileSync(entry,"throw Error('Discovery must not execute adapters')");
+  const {componentPath}=require(copy);
+  assert.throws(()=>componentPath('workbuddy'));
+  assert.throws(()=>componentPath('../raccoon'));
+  const write=(name,version)=>fs.writeFileSync(path.join(adapter,'package.json'),JSON.stringify({name,version}));
+  write('@cross-agent/raccoon','0.2.0');
+  assert.throws(()=>componentPath('raccoon'));
+  write('@cross-agent/workbuddy','0.1.0');
+  assert.throws(()=>componentPath('raccoon'));
+  write('@cross-agent/raccoon','0.1.0');
+  assert.equal(componentPath('raccoon'),entry);
+});
 function fixture(t,platform='win32') {
   const previous=Object.getOwnPropertyDescriptor(process,'platform');
   Object.defineProperty(process,'platform',{...previous,value:platform});

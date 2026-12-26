@@ -124,3 +124,21 @@ test('a mismatched chair acknowledgement requires manual review',async t=>{
   options.workspace=async input=>input.text?.startsWith('[chair]')?{messageId:'bad'}:original(input);
   assert.equal((await run()).status,'needs-review');
 });
+test('a discussion may not execute from a replaced directory or share a stale result',async t=>{
+  for (const when of ['before','after']){
+    const {root,options,q,calls,messages}=fixture(t,'mention');
+    const wd=path.join(root,'project');
+    fs.mkdirSync(wd);
+    const swap=()=>{fs.renameSync(wd,wd+'-prior');fs.mkdirSync(wd)};
+    const initial=options.mcp;
+    options.mcp=async request=>{
+      if(when==='before'&&request.name==='cross_agent_models')swap();
+      return initial(request);
+    };
+    if(when==='after')options.answer=()=>{swap();return 'private'};
+    const receipt=await discuss(q,wd,options);
+    assert.equal(receipt.status,'needs-review');
+    assert.equal(calls.length,when==='before'?0:1);
+    assert.equal(messages.length,1);
+  }
+});

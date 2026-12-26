@@ -97,16 +97,39 @@ function probe() {
   } catch { return null; }
 }
 
-// Match the CLI's sibling and package lookup without loading adapter code.
+// Resolve only the shipped bundle, the matching source checkout or a matching
+// package beside a separately installed CLI. Never substitute a global module.
+function componentPath(id) {
+  if(!['raccoon','workbuddy','openagents'].includes(id))throw Error('Unknown component');
+  const cli=require('./package.json');
+  const oa=id==='openagents';
+  const bundled=fs.existsSync(path.join(__dirname,'adapters'));
+  let dir;
+  if(bundled)dir=oa?path.join(__dirname,id):path.join(__dirname,'adapters',id);
+  else{
+    const parent=path.dirname(__dirname);
+    if(path.basename(parent)==='packages'&&path.basename(__dirname)==='cli'){
+      const root=path.dirname(parent);
+      const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
+      if(pkg.name!=='cross-agent-workspace'||pkg.version!==cli.version)throw Error('Workspace mismatch');
+      dir=path.join(root,oa?'integrations':'packages',id);
+    }else if(path.basename(parent)==='@cross-agent'&&path.basename(path.dirname(parent))==='node_modules'){
+      dir=path.join(parent,id);
+    }else throw Error('Unknown installation layout');
+  }
+  if(!oa||path.basename(path.dirname(dir))==='@cross-agent'){
+    const file=path.join(dir,'package.json');
+    if(!fs.lstatSync(file).isFile())throw Error('Unexpected package manifest');
+    const pkg=JSON.parse(fs.readFileSync(file,'utf8'));
+    if(pkg.name!=='@cross-agent/'+id||pkg.version!==cli.version)throw Error('Package mismatch');
+  }
+  const entry=path.join(dir,'index.cjs');
+  if(!fs.statSync(entry).isFile()||path.relative(entry,fs.realpathSync.native(entry)))
+    throw Error('Unexpected component path');
+  return entry;
+}
 function hasAdapter(id) {
-  const name='@cross-agent/'+id;
-  try {
-    const folder=path.join(__dirname,fs.existsSync(path.join(__dirname,'adapters'))?'adapters':'..',id);
-    const manifest=path.join(folder,'package.json');
-    if (fs.existsSync(manifest) && JSON.parse(fs.readFileSync(manifest,'utf8')).name===name)
-      return fs.statSync(path.join(folder,'index.cjs')).isFile();
-    return fs.statSync(require.resolve(name)).isFile();
-  } catch { return false; }
+  try { return !!componentPath(id); } catch { return false; }
 }
 
 const flag = value => typeof value==='boolean' ? value : null;
@@ -131,4 +154,4 @@ function discover() {
   return {platform,probe:platform!=='win32'?'unsupported':!rows?'unavailable':partial?'partial':'ok',products:items};
 }
 
-module.exports={discover};
+module.exports={discover,componentPath};

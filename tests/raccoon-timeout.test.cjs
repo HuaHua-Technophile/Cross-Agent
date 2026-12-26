@@ -54,20 +54,23 @@ test('stdio MCP can answer progress and ping while one Raccoon dispatch is block
   const cwd=temp.path,cli=path.join(cwd,'index.cjs'),adapter=path.join(cwd,'adapters','raccoon');
   fs.mkdirSync(adapter,{recursive:true});
   fs.copyFileSync(require.resolve('../packages/cli/index.cjs'),cli);
+  fs.copyFileSync(require.resolve('../packages/cli/discovery.cjs'),path.join(cwd,'discovery.cjs'));
   fs.writeFileSync(path.join(cwd,'package.json'),JSON.stringify({version:'0.0.0'}));
   fs.writeFileSync(path.join(cwd,'desktop.cjs'),"module.exports.environment=()=>({});if(require.main===module)console.log('{}')");
-  fs.writeFileSync(path.join(adapter,'package.json'),JSON.stringify({name:'@cross-agent/raccoon'}));
+  fs.writeFileSync(path.join(adapter,'package.json'),JSON.stringify({name:'@cross-agent/raccoon',version:'0.0.0'}));
   fs.writeFileSync(path.join(adapter,'index.cjs'),"exports.run=action=>{if(action==='send')Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,200);return {action}}");
   const requestId=randomUUID();
   const call=(id,name,args)=>({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:{agent:'raccoon',requestId,...args}}});
   const messages=[call(1,'cross_agent_send',{task:'fixture',title:'test'}),
-    {jsonrpc:'2.0',id:2,method:'ping'},call(3,'cross_agent_progress',{}),call(4,'cross_agent_send',{task:'duplicate',title:'test'})];
+    {jsonrpc:'2.0',id:2,method:'ping'},call(3,'cross_agent_progress',{}),call(4,'cross_agent_send',{task:'duplicate',title:'test'}),
+    call(1,'cross_agent_send',{task:'reused id',title:'test'})];
   const result=cp.spawnSync(process.execPath,[cli,'mcp','--live','--allow-dir',cwd],{
     input:messages.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:12000,windowsHide:true});
   assert.equal(result.status,0,result.stderr);
   const rows=result.stdout.trim().split('\n').map(x=>JSON.parse(x));
-  assert.deepEqual(rows.map(x=>x.id),[2,3,4,1]);
+  assert.deepEqual(rows.map(x=>x.id),[2,3,4,null,1]);
   assert.equal(rows[2].error.code,-32000);
   assert.equal(JSON.parse(rows[1].result.content[0].text).action,'progress');
-  assert.equal(JSON.parse(rows[3].result.content[0].text).action,'send');
+  assert.equal(rows[3].error.code,-32600);
+  assert.equal(JSON.parse(rows[4].result.content[0].text).action,'send');
 });

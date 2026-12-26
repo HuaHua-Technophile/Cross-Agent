@@ -53,10 +53,19 @@ function result(raw,kind) {
 }
 
 function contradictory(part){
-  return !part||part.error||part.is_error||part.isError||part.success===false||
+  return !part||typeof part!=='object'||Array.isArray(part)||part.error||part.is_error||part.isError||
+    part.success===false||part.cancelled||part.canceled||
+    [part.exit_code,part.exitCode].some(x=>x!=null&&x!==0)||
     [part.status,part.stop_reason,part.stopReason,part.finish_reason,part.finishReason].some(
       x=>x!=null&&(typeof x!=='string'||!/^(success|succeeded|done|completed|finished|end_turn|stop)$/i.test(x)))||
-    (part.permission_denials!==undefined&&(!Array.isArray(part.permission_denials)||part.permission_denials.length));
+    [part.permission_denials,part.permissionDenials].some(x=>x!==undefined&&(!Array.isArray(x)||x.length));
+}
+
+// Exports may contain only query/response. Any supplied identifiers must
+// agree with the actual CLI result, even if the answer text happens to match.
+function matches(part,sessionId,model){
+  return [part.session_id,part.sessionId].every(x=>x===undefined||x===sessionId)&&
+    [part.model_id,part.modelId].every(x=>x===undefined||x===model);
 }
 
 function guardDirectory(cwd){
@@ -127,11 +136,11 @@ function run(action,q={},live=false){
     verify();
     const sessionId=row.session_id,answer=row.result.content;
     if(!text(sessionId)||!/^\d{1,32}$/.test(sessionId)||!text(answer)||
-       (row.result.session_id!==undefined&&row.result.session_id!==sessionId)||
-       [row.model_id,row.result.model_id].some(id=>id!==undefined&&id!==item.id))throw Error();
+       !matches(row,sessionId,item.id)||!matches(row.result,sessionId,item.id))throw Error();
     fs.writeFileSync(file,JSON.stringify({status:'review',sessionId}));
     const turns=JSON.parse(invoke(exe,['--export',sessionId]));
-    if(!Array.isArray(turns)||turns.length!==1||contradictory(turns[0])||normalize(turns[0].query)!==normalize(q.task)||
+    if(!Array.isArray(turns)||turns.length!==1||contradictory(turns[0])||!matches(turns[0],sessionId,item.id)||
+       normalize(turns[0].query)!==normalize(q.task)||
        normalize(turns[0].response)!==normalize(answer))throw Error();
     verify();
     fs.writeFileSync(file,JSON.stringify({status:'confirmed',sessionId}));

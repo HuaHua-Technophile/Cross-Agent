@@ -72,6 +72,42 @@ test('match the exact workspace, thread, event, sender and text across pages', a
   await assert.rejects(verify(reviewed,env,async () => ({...history,messages:[],next:'same'})));
 });
 
+test('a match must remain unique through the end of the bounded history scan',async()=>{
+  const more={...history,next:'cursor-1'};
+  for(const change of [{sender:'other'},{text:'changed'},{}]){
+    const conflict={...history.messages[0],...change};
+    await assert.rejects(verify(reviewed,env,async()=>({...history,messages:[...history.messages,conflict]})),/No dispatch/);
+    await assert.rejects(verify(reviewed,env,async({after})=>after?{...history,messages:[conflict]}:more),/No dispatch/);
+  }
+  let count=0;
+  const loop=async()=>++count===1?more:{...history,messages:[],next:'cursor-'+((count-1)%2+1)};
+  await assert.rejects(verify(reviewed,env,loop),/No dispatch/);
+  assert.equal(count,3);
+  count=0;
+  const unbounded=async()=>++count===1?more:{...history,messages:[],next:'cursor-'+count};
+  await assert.rejects(verify(reviewed,env,unbounded),/No dispatch/);
+  assert.equal(count,20);
+  await verify(reviewed,env,async({after})=>after?{...history,messages:[]}:more);
+});
+
+test('a later recalled duplicate cannot disappear through the visible history filter',async t=>{
+  const {randomUUID}=require('node:crypto');
+  const {workspace}=require('./workspace.cjs');
+  const id=randomUUID(),thread='channel-test',eventId=randomUUID();
+  const item={id:eventId,type:'workspace.message.posted',target:'channel/'+thread,
+    source:reviewed.sender,payload:{content:reviewed.text},timestamp:123};
+  const input={...reviewed,workspaceId:id,thread,eventId};
+  const options={CROSS_AGENT_OA_WORKSPACE:id,CROSS_AGENT_OA_URL:'http://127.0.0.1',CROSS_AGENT_OA_TOKEN:randomUUID()};
+  t.mock.method(globalThis,'fetch',async url=>{
+    const data=url.endsWith('/me')?{tokenAccess:true,effectiveRole:'owner'}:
+      url.endsWith(thread)?{name:thread,status:'active',workspaceId:id}:
+      new URL(url).searchParams.has('after')?{events:[{...item,metadata:{recalled:true}}]}:
+      {events:[item],has_more:true,newest_id:eventId};
+    return Response.json({code:0,data});
+  });
+  await assert.rejects(verify(input,options,workspace),/duplicate/);
+});
+
 test('reject mismatched native receipts, workspaces and stale continuation turns', () => {
   for (const agent of ['workbuddy', 'raccoon']) {
     const call = plan(['send',agent,...live.slice(2)], {...reviewed,confirmed:true,sessionId:'session',after:'old'});
@@ -79,7 +115,9 @@ test('reject mismatched native receipts, workspaces and stale continuation turns
       model:'test', answer:'completed', workspace:call.dir};
     verifyReceipt(call,receipt);
     for (const change of [{requestId:'other'}, {runtimeSettingsCheck:'mismatch'}, {modelCheck:'unverified'},
-      {workspace:'other'}, {answer:' '}, {sessionId:'other'}, {runId:'old'}]) {
+      {workspace:'other'}, {answer:' '}, {sessionId:'other'}, {runId:'old'},
+      {route:'cli-only'}, {agent:'other'}, {target:'other'}, {status:'failed'}, {finishReason:'cancelled'},
+      {is_error:true},{error:'failed'},{permission_denials:[{}]},{cancelled:true},{exitCode:1}]) {
       assert.throws(() => verifyReceipt(call,{...receipt,...change}));
     }
   }

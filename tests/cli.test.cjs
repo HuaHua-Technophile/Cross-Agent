@@ -1,6 +1,23 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {execute,server}=require('../packages/cli/index.cjs');
-const rpc=(handle,method,params={})=>handle({id:1,jsonrpc:'2.0',method,params});
+let nextId=0;
+const rpc=(handle,method,params={})=>handle({id:++nextId,jsonrpc:'2.0',method,params});
+test('MCP rejects invalid, mixed and reused envelopes before invoking a connector',t=>{
+  const adapter=require('../packages/cli/doubao.cjs');
+  const stub=t.mock.method(adapter,'run',()=>({fixture:true}));
+  const handle=server({live:true,cwd:__dirname,cliOnly:true});
+  const call=(id,extra={},changes={})=>handle({id,jsonrpc:'2.0',method:'tools/call',params:{
+    name:'cross_agent_cli_send',arguments:{agent:'doubao',cliOnly:true,task:'fixture',model:'demo',
+      requestId:require('node:crypto').randomUUID(),...changes}},...extra});
+  for(const id of [null,{},[],true,1.2,Number.MAX_SAFE_INTEGER+1])assert.equal(call(id).error.code,-32600);
+  for(const field of ['result','error'])assert.equal(call(field,{[field]:{}}).error.code,-32600);
+  assert.equal(call(1,{}, {task:123}).result.isError,true);
+  assert.equal(stub.mock.callCount(),0);
+  assert(call('1').result.content);
+  assert.equal(call('1').error.code,-32600);
+  assert.equal(call(1).error.code,-32600);
+  assert.equal(stub.mock.callCount(),1);
+});
 test('MCP defaults to read-only and refuses directory overrides',()=>{
   const doc=server();
   assert.equal(rpc(doc,'initialize').result.protocolVersion,'2025-06-18');
@@ -20,6 +37,23 @@ test('No implicit dispatch, unknown actions or arbitrary packages',()=>{
     assert.throws(()=>execute('resolve',agent,{options:'unexpected'}));
   }
   assert.throws(()=>execute('doctor','../unknown'),/Choose/);
+});
+test('MCP rechecks the working directory after a desktop wake',t=>{
+  const fs=require('node:fs'),cp=require('node:child_process'),path=require('node:path');
+  const tmp=fs.mkdtempDisposableSync(path.join(require('node:os').tmpdir(),'ca-startup-'));
+  t.after(()=>tmp.remove());
+  const cwd=path.join(fs.realpathSync.native(tmp.path),'work');
+  fs.mkdirSync(cwd);
+  const handle=server({live:true,cwd});
+  const send=t.mock.method(require('../packages/raccoon/index.cjs'),'run',()=>({fixture:true}));
+  t.mock.method(cp,'spawnSync',()=>{
+    fs.renameSync(cwd,path.join(tmp.path,'previous'));fs.mkdirSync(cwd);
+    return {status:0,stdout:'{}'};
+  });
+  const r=rpc(handle,'tools/call',{name:'cross_agent_send',arguments:{agent:'raccoon',title:'test',
+    task:'fixture',requestId:require('node:crypto').randomUUID()}});
+  assert.equal(r.result.isError,true);
+  assert.equal(send.mock.callCount(),0);
 });
 test('Extension rejects foreign workspace, stale or invalid commands without invoking send',async()=>{
   const {perform}=require('../packages/workbuddy/workbuddy-extension/service.cjs');

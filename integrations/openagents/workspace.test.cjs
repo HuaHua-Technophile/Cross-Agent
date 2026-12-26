@@ -117,6 +117,33 @@ test('live test rejects shared credentials before posting', async t=>{
     CROSS_AGENT_OA_OUTSIDER_BEARER:randomUUID()}),/distinct/);
   assert.ok(calls.every(c=>!c.body));
 });
+test('reject contradictory caller identities and explicit foreign workspace IDs',async t=>{
+  const machine={...env,CROSS_AGENT_OA_TOKEN:randomUUID(),CROSS_AGENT_OA_BEARER:undefined};
+  let identity=me,page={events:[event]};
+  const calls=mock(t,({url})=>url.pathname.endsWith('/me')?identity:url.pathname.endsWith('/events')?page:ch);
+  for(const change of [{role:'viewer'},{tokenAccess:true},{workspace_id:randomUUID()}]){
+    identity={...me,...change};
+    await assert.rejects(workspace(reply,env),/identity/);
+  }
+  for(const change of [{email:'other@example.invalid'},{role:'guest'},{authenticated:true},{networkId:randomUUID()}]){
+    identity={tokenAccess:true,effectiveRole:'owner',...change};
+    await assert.rejects(workspace(reply,machine),/identity/);
+  }
+  assert(calls.every(c=>!c.body));
+  identity=me;
+  for(page of [{events:[event,{...event,metadata:{recalled:true}}]}, {events:[event],has_more:'false'},
+    {events:[{...event,payload:{...event.payload,sender_email:'other@example.invalid'}}]},
+    {events:[{...event,network_id:randomUUID()}]},{events:[event],workspaceId:randomUUID()}]){
+    await assert.rejects(workspace(read,env),/event/);
+  }
+});
+test('explicit OpenAgents failures override success envelopes',async t=>{
+  let change;
+  mock(t,()=>Response.json({code:0,data:me,...change}));
+  for(change of [{error:'failure'}, {success:false}, {data:{...me,error:'failure'}}]){
+    await assert.rejects(workspace(read,env),/Invalid OpenAgents response/);
+  }
+});
 test('retry a stale read socket once, never replay a write', async t=>{
   let reads=0, writes=0;
   const stale=()=>new Error('closed',{cause:{code:'UND_ERR_SOCKET'}});

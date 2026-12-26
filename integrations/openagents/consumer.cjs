@@ -64,16 +64,25 @@ function plan(argv, input) {
 
 async function verify(input, env, workspace) {
   if (input.workspaceId !== env.CROSS_AGENT_OA_WORKSPACE) throw Error('Unexpected workspace.');
-  let after;
+  let after, matched=false;
+  const seen = new Set(), cursors = new Set(), rawIds = new Set();
   for (let page = 0; page < 20; page++) {
-    const result = await workspace({action:'history', thread:input.thread, ...(after ? {after} : {})}, env);
-    if (result.workspaceId !== input.workspaceId || result.thread !== input.thread) break;
+    const result = await workspace({action:'history', thread:input.thread, ...(after ? {after} : {})}, env, rawIds);
+    if (result.workspaceId !== input.workspaceId || result.thread !== input.thread || !Array.isArray(result.messages)) break;
+    for (const row of result.messages) {
+      if (!string(row?.id) || seen.has(row.id.toLowerCase())) throw Error('Ambiguous workspace event. No dispatch.');
+      seen.add(row.id.toLowerCase());
+    }
     const message = result.messages.find(row => row.id === input.eventId);
     if (message) {
-      if (message.sender === input.sender && message.text === input.text) return;
-      break;
+      if (message.sender !== input.sender || message.text !== input.text) break;
+      matched=true;
     }
-    if (!result.next || after === result.next) break;
+    // A later page can contradict an earlier match. A bounded scan that did
+    // not reach the end must never authorize dispatch.
+    if (result.next===undefined && matched) return;
+    if (!string(result.next) || cursors.has(result.next)) break;
+    cursors.add(result.next);
     after = result.next;
   }
   throw Error('Reviewed event missing or changed. No dispatch.');
@@ -100,7 +109,8 @@ async function mcp({name, args, dir}) {
     const {value, done} = await lines.next();
     if (done) throw Error('MCP closed before confirmation.');
     const row = JSON.parse(value);
-    if (row.jsonrpc !== '2.0' || row.id !== seq || !row.result) throw Error('Invalid MCP response.');
+    if (row?.jsonrpc !== '2.0' || row.id !== seq || Object.hasOwn(row,'error') ||
+        !row.result || typeof row.result!=='object' || Array.isArray(row.result)) throw Error('Invalid MCP response.');
     return row.result;
   }
   try {
@@ -122,7 +132,9 @@ async function mcp({name, args, dir}) {
     if(reply.isError&&name==='cross_agent_cli_send'&&args.agent==='trae-cn'&&
        /^TRAE ACP (sandbox-unavailable|workspace-not-trusted|authentication-required|timeout|model-unconfirmed|unconfirmed)\. No prompt sent\.$/.test(content?.text))
       throw Object.assign(Error(content.text),{code:'PREFLIGHT_BLOCKED'});
-    if (reply.isError || content?.type !== 'text') throw Error('Unconfirmed MCP result.');
+    if ((reply.isError!==undefined&&reply.isError!==false) || reply.error || reply.success===false ||
+        !Array.isArray(reply.content) || reply.content.length!==1 || content?.type !== 'text' ||
+        !string(content.text)) throw Error('Unconfirmed MCP result.');
     return JSON.parse(content.text);
   } finally {
     clearTimeout(timeout);
@@ -132,9 +144,20 @@ async function mcp({name, args, dir}) {
 }
 
 function verifyReceipt({name,args,dir}, result) {
+  if (!result || typeof result!=='object' || Array.isArray(result) ||
+      result.error || result.isError || result.is_error || result.success===false ||
+      result.canceled || result.cancelled ||
+      [result.exitCode,result.exit_code].some(v=>v!=null&&v!==0) ||
+      ['permission_denials','permissionDenials'].some(k=>Object.hasOwn(result,k)&&
+        (!Array.isArray(result[k])||result[k].length)) ||
+      ['status','stop_reason','stopReason','finish_reason','finishReason'].some(k=>
+        Object.hasOwn(result,k)&&!['complete','completed','success','succeeded','finished','done','stop','end_turn'].includes(result[k])) ||
+      (result.agent!==undefined&&result.agent!==args.agent) ||
+      (result.target!==undefined&&result.target!==args.agent) ||
+      result.runtimeSettingsCheck==='mismatch')throw Error('Conflicting task receipt.');
   if(name==='cross_agent_cli_send'){
     const evidence={doubao:'cli-export','trae-cn':'cli-final'}[args.agent];
-    if(!evidence||args.cliOnly!==true||result?.requestId!==args.requestId||result.route!=='cli-only'||
+    if(!['doubao','trae-cn'].includes(args.agent)||!evidence||args.cliOnly!==true||result?.requestId!==args.requestId||result.route!=='cli-only'||
       result.desktopVerified!==false||result.nativeDesktopOwned!==false||result.sessionEvidence!==evidence||
       result.model!==args.model||result.modelCheck!=='unverified'||result.modelEvidence!=='requested'||
       !string(result.sessionId)||!string(result.answer)||
@@ -145,8 +168,9 @@ function verifyReceipt({name,args,dir}, result) {
       throw Error('Unconfirmed CLI receipt.');
     return;
   }
-  if (result?.requestId !== args.requestId || result.modelCheck !== 'verified' ||
-      result.runtimeSettingsCheck === 'mismatch' ||
+  if (name!=='cross_agent_send'||!['workbuddy','raccoon'].includes(args.agent)||
+      result.route==='cli-only'||result.requestId !== args.requestId || result.modelCheck !== 'verified' ||
+      (args.model!==undefined&&result.model!==args.model)||
       !['sessionId','runId','answer','model','workspace'].every(key => string(result[key])) ||
       !path.isAbsolute(result.workspace) || path.relative(dir, result.workspace) !== '' ||
       (args.sessionId && (result.sessionId !== args.sessionId || result.runId === args.after))) {
@@ -154,17 +178,26 @@ function verifyReceipt({name,args,dir}, result) {
   }
 }
 
+function bindDirectory(directory,dir) {
+  const identity=fs.statSync(dir,{bigint:true});
+  return function bound(){
+    const current=fs.statSync(dir,{bigint:true});
+    if(!identity.isDirectory()||!current.isDirectory()||current.dev!==identity.dev||current.ino!==identity.ino||
+       path.relative(dir,fs.realpathSync.native(dir))||path.relative(dir,fs.realpathSync.native(directory)))
+      throw Error('Authorized directory changed');
+  };
+}
+
 async function consumer(argv, input, env = process.env) {
   // Keep the approval and workspace endpoint stable during paginated checks.
   input = {...input};
   env = {...env};
-  let call, result, directory, identity;
+  let call, result, bound;
   try {
     call = plan(argv, input);
     if (call.dir) {
-      directory = argv[4];
-      identity = fs.statSync(call.dir, {bigint:true});
-      if (!identity.isDirectory() || path.relative(call.dir, fs.realpathSync.native(directory))) throw Error();
+      bound=bindDirectory(argv[4],call.dir);
+      bound();
     }
   } catch {
     throw Error('Check the local command, reviewed event and approval fields. No dispatch.');
@@ -173,17 +206,13 @@ async function consumer(argv, input, env = process.env) {
     await verify(input, env, require('./workspace.cjs').workspace);
     // A remote history scan can take several pages. Recheck the exact local
     // directory before starting the MCP host, even if its path is unchanged.
-    if (call.dir) {
-      const current = fs.statSync(call.dir, {bigint:true});
-      if (!current.isDirectory() || current.dev !== identity.dev || current.ino !== identity.ino ||
-          path.relative(call.dir, fs.realpathSync.native(call.dir)) ||
-          path.relative(call.dir, fs.realpathSync.native(directory))) throw Error();
-    }
+    bound?.();
   } catch {
     throw Error('Cannot verify the reviewed event or local directory. Check workspace, thread, credentials, message and directory. No dispatch.');
   }
   try {
     result = await mcp(call);
+    bound?.();
     if (call.dir) verifyReceipt(call, result);
   } catch (error) {
     if(error.code==='PREFLIGHT_BLOCKED')throw error;
@@ -195,7 +224,7 @@ async function consumer(argv, input, env = process.env) {
     tool:call.name, agent:call.args.agent, result};
 }
 
-module.exports = {consumer, plan, verify, verifyReceipt, mcp};
+module.exports = {consumer, plan, verify, verifyReceipt, mcp, bindDirectory};
 if (require.main === module) {
   (async () => {
     let input;

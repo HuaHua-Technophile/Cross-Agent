@@ -15,10 +15,7 @@ function connector(action,name,q={},live=false){
 const fields=['task','title','project','cwd','sessionId','after','requestId','model','thinking','contextWindow','remember','confirmed'];
 function load(name){
   if(!products.includes(name))throw Error('Choose workbuddy or raccoon');
-  const folder=path.join(__dirname,fs.existsSync(path.join(__dirname,'adapters'))?'adapters':'..',name);
-  if(fs.existsSync(path.join(folder,'package.json'))&&require(path.join(folder,'package.json')).name==='@cross-agent/'+name)
-    return require(path.join(folder,'index.cjs'));
-  try{return require('@cross-agent/'+name)}catch{throw Error('Missing adapter: '+name)}
+  return require(require('./discovery.cjs').componentPath(name));
 }
 function discover(){
   return require('./discovery.cjs').discover();
@@ -42,14 +39,8 @@ function extension(agent,action,flag){
 function integration(command,args){
   const allowed=['check','listen','workspace','consumer','group'];
   if(!allowed.includes(command))throw Error('Choose check, listen, workspace, consumer or group.');
-  const dir=fs.existsSync(path.join(__dirname,'openagents'))?path.join(__dirname,'openagents'):
-    path.resolve(__dirname,'../../integrations/openagents');
-  const connect=command==='check'||command==='listen';
-  const file=path.join(dir,(connect?'connect':command)+'.cjs');
-  if(!fs.existsSync(file))throw Error('Missing optional connector. Use the CLI release package or source checkout.');
-  const child=require('node:child_process').spawnSync(process.execPath,[file,...(connect?[command]:[]),...args],
-    {stdio:'inherit',windowsHide:true});
-  if(child.status!==0)process.exitCode=child.status||1;
+  const file=require('./discovery.cjs').componentPath('openagents');
+  require(file).main([command,...args]);
 }
 function execute(action,name,q={},live=false,events){
   if(other.includes(name)&&['doctor','models'].includes(action))return connector(action,name,q);
@@ -69,11 +60,21 @@ function execute(action,name,q={},live=false,events){
     const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
     if(q.project?.startsWith('-')||q.sessionId&&(!uuid.test(q.sessionId)||
       !(name==='workbuddy'?/^[0-9a-f]{32}$/:uuid).test(q.after)))throw Error('Invalid project or native turn.');
+    // A cold launch can take tens of seconds. Pin the directory through wake
+    // rather than trusting that its spelling still designates the same project.
+    const before=q.cwd&&fs.statSync(q.cwd,{bigint:true});
     wake(name);
+    if(before){
+      const current=fs.statSync(q.cwd,{bigint:true});
+      if(!current.isDirectory()||current.dev!==before.dev||current.ino!==before.ino)
+        throw Error('Authorized directory changed during startup');
+    }
   }
   return adapter.run(action,q,live,events);
 }
-function server({live=false,cwd,identity,cliOnly=false}={}){
+function server({live=false,cwd,identity,cliOnly=false}={},schedule){
+  if(typeof live!=='boolean'||typeof cliOnly!=='boolean')throw Error('Invalid MCP authorization');
+  const ids=new Set();
   const root=cwd&&fs.realpathSync.native(cwd);
   if(live&&(!cwd||!path.isAbsolute(cwd)||!fs.statSync(root).isDirectory()))throw Error('Live MCP requires one absolute --allow-dir');
   const allowed=live?fs.statSync(root,{bigint:true}):null;
@@ -100,24 +101,37 @@ function server({live=false,cwd,identity,cliOnly=false}={}){
       inputSchema:{type:'object',properties:{...properties,...extra},required:['agent','requestId','task'],additionalProperties:false}});
   }
   return function handle(msg){
-    if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return {jsonrpc:'2.0',id:null,error:{code:-32600,message:'Invalid request'}};
+    const invalid=()=>({jsonrpc:'2.0',id:null,error:{code:-32600,message:'Invalid request'}});
+    if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string'||Array.isArray(msg))return invalid();
     if(!Object.hasOwn(msg,'id'))return;
+    // The reader owns the entire session, including requests executed in a worker.
+    if(!(typeof msg.id==='string'||Number.isSafeInteger(msg.id))||ids.has(msg.id)||
+       Object.hasOwn(msg,'result')||Object.hasOwn(msg,'error')||
+       (msg.params!==undefined&&(!msg.params||typeof msg.params!=='object'||Array.isArray(msg.params))))return invalid();
+    ids.add(msg.id);
     const response={jsonrpc:'2.0',id:msg.id};
     if(msg.method==='initialize')response.result={protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'cross-agent',version}};
     else if(msg.method==='ping')response.result={};
-    else if(msg.method==='tools/list')response.result={tools};
+    else if(msg.method==='tools/list')response.result={tools:structuredClone(tools)};
     else if(msg.method==='tools/call'){
       try{
         const tool=tools.find(t=>t.name===msg.params?.name);
         const args=msg.params?.arguments===undefined?{}:msg.params.arguments;
         if(!tool||!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(tool.inputSchema.properties,k)))throw Error('Unsupported tool or parameters');
         if(tool.inputSchema.required?.some(k=>!Object.hasOwn(args,k)))throw Error('Missing required field');
+        for(const [key,value] of Object.entries(args)){
+          const rule=tool.inputSchema.properties[key];
+          if((rule.type==='integer'? !Number.isSafeInteger(value):typeof value!==rule.type)||
+            (rule.minimum!==undefined&&value<rule.minimum)||(rule.enum&&!rule.enum.includes(value))||
+            (Object.hasOwn(rule,'const')&&rule.const!==value))throw Error('Invalid tool parameter');
+        }
         if(['cross_agent_send','cross_agent_progress','cross_agent_cli_send'].includes(tool.name)){
           const current=fs.statSync(root,{bigint:true});
           if(path.relative(root,fs.realpathSync.native(root))||!current.isDirectory()||
              current.dev!==allowed.dev||current.ino!==allowed.ino)throw Error('Authorized directory changed');
         }
         const {agent,...params}=args;
+        if(schedule&&schedule(msg,tool.name,agent))return;
         let result;
         switch(tool.name){
           case 'cross_agent_discover': result=discover(); break;
@@ -209,19 +223,14 @@ function main(argv){
     if(live&&!path.isAbsolute(argv[3]))throw Error('Expected absolute directory');
     const cwd=live?fs.realpathSync.native(argv[3]):undefined;
     const allowed=live?fs.statSync(cwd,{bigint:true}):null;
-    const handle=server({live,cwd,identity:allowed,cliOnly});
     let busy=false;
-    createInterface({input:process.stdin}).on('line',line=>{
-      try{
-        const msg=JSON.parse(line);
-        const tool=msg?.method==='tools/call'&&msg.params?.name;
-        if(live&&msg?.jsonrpc==='2.0'&&Object.hasOwn(msg,'id')&&tool){
+    const handle=server({live,cwd,identity:allowed,cliOnly},(msg,tool,target)=>{
           if(busy&&['cross_agent_send','cross_agent_cli_send','cross_agent_configure','cross_agent_wake'].includes(tool)){
             console.log(JSON.stringify({jsonrpc:'2.0',id:msg.id,error:{code:-32000,message:'Dispatch in progress'}}));
-            return;
+            return true;
           }
           // Keep the MCP reader available for progress and ping while the adapter blocks.
-          if(tool==='cross_agent_send'&&msg.params.arguments?.agent==='raccoon'){
+          if(tool==='cross_agent_send'&&target==='raccoon'){
             const {Worker}=require('node:worker_threads');
             const worker=new Worker(__filename,{workerData:{msg,cwd,dev:allowed.dev,ino:allowed.ino}});
             busy=true;
@@ -234,10 +243,12 @@ function main(argv){
             worker.once('message',value=>{response=value});
             worker.once('error',()=>{response=undefined});
             worker.once('exit',code=>finish(code===0?response:undefined));
-            return;
+            return true;
           }
-        }
-        const result=handle(msg);if(result)console.log(JSON.stringify(result));
+    });
+    createInterface({input:process.stdin}).on('line',line=>{
+      try{
+        const result=handle(JSON.parse(line));if(result)console.log(JSON.stringify(result));
       }
       catch{console.log(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Invalid JSON'}}))}
     });

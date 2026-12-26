@@ -43,8 +43,11 @@ function fixture(t){
     else if(path==='workspaces/'+id+'/collaborators')data={collaborators:f.collaborators};
     else if(path==='workspaces/'+id+'/channels/'+thread)data=channel;
     else if(path==='join'){
-      agents.push({address:'openagents:'+payload.agent_name,status:'online',agent_type:payload.agent_type,
-        server_host:payload.server_host,node_id:null,is_shared:false,owner_email:owner});
+      const agent={address:'openagents:'+payload.agent_name,status:'online',agent_type:payload.agent_type,
+        server_host:payload.server_host,node_id:null,is_shared:false,owner_email:owner};
+      const prior=agents.find(row=>row.address===agent.address);
+      if(prior)Object.assign(prior,agent);
+      else agents.push(agent);
       data={network_id:id,agent_name:payload.agent_name,status:'online',session_id:randomUUID()};
     }else if(path==='heartbeat')data={status:'online',agent_name:payload.agent_name};
     else if(path==='events'&&!payload)data={events:messages};
@@ -124,6 +127,9 @@ test('foreign offline agents and online agents are never claimed',async t=>{
 });
 
 for(const [reason,alter] of [
+  ['ambiguous channel address',f=>{f.group.address='channel/other'}],
+  ['duplicate event IDs',f=>f.messages.push({...f.messages[0],source:'human:other'})],
+  ['wrong event network',f=>{f.messages[0].network=randomUUID()}],
   ['another thread owner',f=>{f.channel.ownerEmail='other@example.invalid'}],
   ['another human',f=>{f.group.human_count=2}],
   ['public thread',f=>{f.channel.visibility='public'}],
@@ -142,3 +148,10 @@ for(const [reason,alter] of [
     assert.ok(!f.posts.includes('events'));
   });
 }
+
+test('duplicate agent addresses cannot authorize an identity takeover',async t=>{
+  const f=fixture(t);
+  f.agents.push({address:'openagents:workbuddy',status:'offline'},{address:'openagents:workbuddy',status:'online'});
+  await assert.rejects(f.run(),/Ambiguous/);
+  assert.deepEqual(f.posts,[]);
+});

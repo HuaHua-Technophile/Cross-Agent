@@ -7,7 +7,7 @@ const path = require('node:path');
 const os = require('node:os');
 const {createHash, randomUUID} = require('node:crypto');
 const {workspace} = require('./workspace.cjs');
-const {verify, mcp, verifyReceipt, plan} = require('./consumer.cjs');
+const {verify, mcp, verifyReceipt, plan, bindDirectory} = require('./consumer.cjs');
 const products = ['workbuddy','raccoon'];
 const modes = ['free','mention','audit','debate','chair','parallel'];
 const hash = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
@@ -55,6 +55,7 @@ async function discuss(input, directory, options={}) {
   validate(q,env);
   if (!path.isAbsolute(directory)||!fs.statSync(directory).isDirectory()) throw Error('Absolute project required.');
   const dir=fs.realpathSync.native(directory);
+  const bound=bindDirectory(directory,dir);
   const remote=options.workspace||workspace;
   const call=options.mcp||mcp;
   const now=options.now||Date.now;
@@ -97,7 +98,7 @@ async function discuss(input, directory, options={}) {
   const rate=n=>q.cost?.[n]??1;
   const allowed=batch=>used+batch.length<=q.budget &&
     spent+batch.reduce((v,n)=>v+rate(n),0)<=(q.maxCost??q.budget);
-  const requireActive=()=>{if(stopped()) throw Error('Review required');};
+  const requireActive=()=>{if(stopped()) throw Error('Review required');bound();};
 
   async function speak(agent,round,history) {
     const prior=sessions.get(agent);
@@ -122,6 +123,7 @@ async function discuss(input, directory, options={}) {
     journal({status:'reserved',requestId,agent,round});
     const request={name:'cross_agent_send',args,dir};
     const result=await call(request);
+    bound();
     verifyReceipt(request,result);
     const {sessionId,runId,model}=result;
     if (agent==='raccoon' && result.closeAcknowledged!==true) throw Error('Native close unconfirmed.');

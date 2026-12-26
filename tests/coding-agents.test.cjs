@@ -147,6 +147,12 @@ test('TRAE rejects failure, ID drift, missing terminal evidence and inconsistent
     x=>{x.events[3].item.status='error'},
     x=>{x.events[3].item.type='error'},
     x=>{x.events[3].item.model_id='switched'},
+    x=>{x.events[3].item.modelId='switched'},
+    x=>{x.events[4].exit_code=1},
+    x=>{x.events[1].permissionDenials=[{}]},
+    x=>{x.events[4].cancelled=true},
+    x=>{x.events[4].threadId=randomUUID()},
+    x=>{x.events[1].turn_id='a';x.events[4].turnId='b'},
     x=>{x.events[3].item.is_error=true},
     x=>{x.events[3].item.isError=true},
     x=>{x.events[3].item.success=false},
@@ -179,10 +185,20 @@ test('TRAE rejects failure, ID drift, missing terminal evidence and inconsistent
 test('ACP probes send no prompt, deny reverse requests and require a positive close acknowledgement',async()=>{
   for(const [ack,expected] of [
     [{},true],[{_meta:{extra:'ignored'}},true],
+    [{_meta:{success:true,status:'closed',closed:true,model:'exact-model'}},true],
+    [{_meta:{status:'completed',success:true}},true],
     [null,false],[true,false],[1,false],['success',false],[[],false],
     [{error:'private details'},false],[{success:false},false],[{closed:false},false],
     [{status:'failed'},false],[{_meta:{error:'private details'}},false],
-    [{_meta:[]},false],[{isError:true},false]
+    [{_meta:[]},false],[{isError:true},false],
+    [{_meta:{status:'failed'}},false],[{_meta:{closed:false}},false],
+    [{_meta:{permission_denials:[{}]}},false],[{_meta:{modelId:'wrong'}},false],
+    [{_meta:{status:'in_progress'}},false],[{_meta:{status:'timeout'}},false],
+    [{_meta:{status:'FAILED'}},false],[{_meta:{status:123}},false],
+    [{_meta:{model:'wrong'}},false],[{_meta:{success:'false'}},false],
+    [{_meta:{success:0}},false],[{_meta:{closed:'false'}},false],
+    [{_meta:{closed:1}},false],[{_meta:{sessionId:randomUUID()}},false],
+    [{_meta:null},false]
   ]){
     const child=Object.assign(new EventEmitter(),{
       stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),

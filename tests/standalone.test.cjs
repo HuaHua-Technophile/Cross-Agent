@@ -1,9 +1,46 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process');
-const {standalone,packages}=require('../scripts/pack.cjs');
+const {standalone,packages,assemble,stagePath,verifyArchive}=require('../scripts/pack.cjs');
 const {server}=require('../packages/cli/index.cjs');
 const names=['doubao','codearts','trae-cn','qwenwork','astudio','openagents'];
+test('native tarballs use only the assembled file list even if pnpm auto-includes README and LICENSE files',t=>{
+  const temp=fs.mkdtempDisposableSync(path.join(os.tmpdir(),'ca-sources-'));
+  t.after(()=>temp.remove());
+  const stage=path.join(temp.path,'out','cli');
+  const root=path.resolve(__dirname,'..');
+  for(const name of ['cli','raccoon','workbuddy']){
+    const folder=path.join('packages',name);
+    const pkg=require(path.join(root,folder,'package.json'));
+    for(const file of ['package.json',...pkg.files]){
+      const dest=path.join(temp.path,folder,file);
+      fs.mkdirSync(path.dirname(dest),{recursive:true});
+      fs.copyFileSync(path.join(root,folder,file),dest);
+    }
+    for(const extra of ['README.private','LICENSE.local'])
+      fs.writeFileSync(path.join(temp.path,folder,extra),'local fixture');
+  }
+  const dir='integrations/openagents';
+  fs.mkdirSync(path.join(temp.path,dir),{recursive:true});
+  for(const file of fs.readdirSync(path.join(root,dir)).filter(f=>f.endsWith('.cjs')&&!f.endsWith('.test.cjs')))
+    fs.copyFileSync(path.join(root,dir,file),path.join(temp.path,dir,file));
+  assemble(temp.path,stage);
+  assert.equal(typeof require(path.join(stage,'openagents','index.cjs')).main,'function');
+  for(const name of ['raccoon','workbuddy']){
+    const cwd=stagePath(stage,name);
+    assert.equal(cwd,path.join(stage,'adapters',name));
+    const pkg=require(path.join(cwd,'package.json'));
+    const members=['package.json',...pkg.files].map(f=>'package/'+f);
+    const read=f=>fs.readFileSync(path.join(cwd,f.slice(8)));
+    verifyArchive(cwd,members,read);
+    for(const extra of ['package/README.private','package/LICENSE.local','package/index.cjs'])
+      assert.throws(()=>verifyArchive(cwd,[...members,extra],read),/Unexpected or duplicate/);
+    assert.throws(()=>verifyArchive(cwd,members.slice(1),read),/Missing package entry/);
+    assert.throws(()=>verifyArchive(cwd,members,f=>f==='package/package.json'
+      ?Buffer.from(JSON.stringify({...pkg,main:'unknown.cjs'})):read(f)),/content mismatch/);
+  }
+});
+
 test('independent packages have portable entry points without other products or platform engines',t=>{
   const tmp=fs.mkdtempDisposableSync(path.join(os.tmpdir(),'ca-products-'));
   t.after(()=>tmp.remove());
@@ -42,8 +79,9 @@ test('both workflows check the entire connector artifact set without widening np
   assert.equal((workflow('checks').match(/for part in raccoon workbuddy cli; do/g)||[]).length,2);
 });
 test('MCP keeps CLI work behind its own explicit authorization and physical directory',()=>{
-  const call=(s,n,a)=>s({id:1,jsonrpc:'2.0',method:'tools/call',params:{name:n,arguments:a}}).result;
-  const tools=s=>s({id:2,jsonrpc:'2.0',method:'tools/list'}).result.tools;
+  let sequence=0;
+  const call=(s,n,a)=>s({id:++sequence,jsonrpc:'2.0',method:'tools/call',params:{name:n,arguments:a}}).result;
+  const tools=s=>s({id:++sequence,jsonrpc:'2.0',method:'tools/list'}).result.tools;
   const standard=server({live:true,cwd:__dirname});
   const cli=server({live:true,cwd:__dirname,cliOnly:true});
   assert(!tools(standard).some(x=>x.name==='cross_agent_cli_send'));

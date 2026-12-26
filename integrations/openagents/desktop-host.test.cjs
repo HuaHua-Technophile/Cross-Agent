@@ -41,7 +41,10 @@ function fixture(t,name) {
         if (exe!==process.execPath) return ok({product:name,running:true,started:false});
         const [,action]=args;
         if(action==='doctor')return ok({compatible:!f.incompatible,extension:'installed'});
-        if(action==='models')return ok({configured:!f.missing,saved:f.defaults});
+        if(action==='models'){
+          f.onModels?.();
+          return ok({configured:!f.missing,saved:f.defaults});
+        }
         if(action==='last')return ok(f.latest?{...f.latest,...f.readback}:f.initial);
         if(action==='send'){
           f.sends++;
@@ -61,6 +64,17 @@ function fixture(t,name) {
 }
 
 for(const name of ['workbuddy','raccoon']) {
+  test(name+' refuses same-path directory replacement during startup',async t=>{
+    const f=fixture(t,name);
+    // Simulate the target directory being replaced after model discovery.
+    const old=path.join(f.cwd,'previous');
+    const parent=path.join(f.cwd,'project');
+    fs.mkdirSync(parent);
+    f.provider=createDesktop({cwd:parent,cli:f.cli});
+    f.onModels=()=>{fs.renameSync(parent,old);fs.mkdirSync(parent)};
+    await assert.rejects(f.send(),/target changed/);
+    assert.equal(f.sends,0);
+  });
   test(name+' invokes the public CLI asynchronously and returns a minimal confirmed receipt',async t=>{
     const f=fixture(t,name);
     assert.equal(await f.provider.check(name),true);

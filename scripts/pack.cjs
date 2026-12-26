@@ -1,5 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
+const {isDeepStrictEqual}=require('node:util');
 const {audit,staged}=require('./privacy.cjs');
 // Assemble the single-install CLI from explicit, audited sources. No OpenAgents
 // engine, SDK, GUI, user profile or bootstrap download belongs in this package.
@@ -64,7 +65,7 @@ function assemble(root,stage){
     if(adapter.version!==pkg.version)throw Error('Adapter version mismatch');
   }
   fs.mkdirSync(path.join(stage,'openagents'));
-  for(const id of connectorFiles)fs.copyFileSync(path.resolve(root,'integrations/openagents',id+'.cjs'),path.join(stage,'openagents',id+'.cjs'));
+  for(const id of ['index',...connectorFiles])fs.copyFileSync(path.resolve(root,'integrations/openagents',id+'.cjs'),path.join(stage,'openagents',id+'.cjs'));
   pkg.files.push('adapters','openagents');
   fs.writeFileSync(path.join(stage,'package.json'),JSON.stringify(pkg,null,2)+'\n');
 }
@@ -74,15 +75,43 @@ function pack(root){
     const stage=path.join(tmp.path,'cli');
     assemble(root,stage);
     for(const name of independent)standalone(root,name,path.join(tmp.path,name));
-    packStages(root,stage);
+    packStages(stage);
   }finally{tmp.remove()}
 }
-function packStages(root,stage){
+// Even with package.files, pnpm automatically includes README.* and LICENSE.*.
+// Pack native adapters from the same clean, explicit copies as the bundled CLI.
+function stagePath(stage,name){
+  if(!packages.includes(name))throw Error('Unknown package');
+  if(name==='cli')return stage;
+  return independent.includes(name)?path.join(path.dirname(stage),name):path.join(stage,'adapters',name);
+}
+function verifyArchive(cwd,names,read){
+  const expected=new Set();
+  for(const entry of fs.readdirSync(cwd,{recursive:true})){
+    const stat=fs.lstatSync(path.join(cwd,entry));
+    if(stat.isDirectory())continue;
+    if(!stat.isFile())throw Error('Invalid package source');
+    expected.add('package/'+entry.split(path.sep).join('/'));
+  }
+  for(const entry of names){
+    if(!entry.startsWith('package/')||entry.includes('..')||entry.includes('.test.'))throw Error('Unexpected tar path: '+entry);
+    if(entry.endsWith('/'))continue;
+    if(!expected.delete(entry))throw Error('Unexpected or duplicate package entry: '+entry);
+    const data=read(entry);
+    audit(entry,data);
+    const source=fs.readFileSync(path.join(cwd,entry.slice(8)));
+    const matches=entry==='package/package.json'
+      ? isDeepStrictEqual(JSON.parse(data),JSON.parse(source)) : data.equals(source);
+    if(!matches)throw Error('Package content mismatch: '+entry);
+  }
+  if(expected.size)throw Error('Missing package entry: '+expected.values().next().value);
+}
+function packStages(stage){
   const out=path.resolve(process.env.CROSS_AGENT_PACK_DIR||'dist');
   fs.mkdirSync(out,{recursive:true});
   const pnpm=process.env.npm_execpath||'pnpm';
   for(const name of packages){
-    const cwd=name==='cli'?stage:independent.includes(name)?path.join(path.dirname(stage),name):path.resolve(root,'packages',name);
+    const cwd=stagePath(stage,name);
     const args=['pack','--pack-destination',out];
     if(/\.[cm]?js$/.test(pnpm))args.unshift(pnpm);
     cp.execFileSync(args[0]===pnpm?process.execPath:pnpm,args,{cwd,stdio:'inherit'});
@@ -91,25 +120,11 @@ function packStages(root,stage){
     const tar=(...argv)=>cp.execFileSync('tar',argv,{maxBuffer:16*1024*1024});
     const names=tar('-tzf',file).toString().trim().split(/\r?\n/);
     if(!names.includes('package/index.cjs'))throw Error('Missing package entry');
-    const manifest=JSON.parse(tar('-xOzf',file,'package/package.json'));
-    if(manifest.name!=='@cross-agent/'+name||manifest.version!==version)throw Error('Package identity mismatch');
-    for(const entry of names){
-      if(!entry.startsWith('package/')||entry.includes('..')||entry.includes('.test.'))throw Error('Unexpected tar path: '+entry);
-      if(entry.endsWith('/'))continue;
-      const data=tar('-xOzf',file,entry);
-      audit(entry,data);
-      if(entry!=='package/package.json'&&!data.equals(fs.readFileSync(path.join(cwd,entry.slice(8)))))
-        throw Error('Package content mismatch: '+entry);
-    }
-    if(name==='cli'||independent.includes(name)){
-      for(const entry of fs.readdirSync(cwd,{recursive:true})){
-        if(fs.statSync(path.join(cwd,entry)).isFile()&&!names.includes('package/'+entry.split(path.sep).join('/')))
-          throw Error('Missing bundled CLI entry: '+entry);
-      }
-    }
+    if(require(path.join(cwd,'package.json')).name!=='@cross-agent/'+name)throw Error('Package identity mismatch');
+    verifyArchive(cwd,names,entry=>tar('-xOzf',file,entry));
     console.log('Checked '+path.basename(file)+' ('+names.length+' entries)');
   }
 
 }
 if(require.main===module){staged();pack(process.cwd())}
-module.exports={pack,assemble,standalone,packages};
+module.exports={pack,assemble,standalone,packages,stagePath,verifyArchive};

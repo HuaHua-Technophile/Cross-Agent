@@ -8,6 +8,7 @@ const path=require('node:path');
 const {createHash,randomBytes}=require('node:crypto');
 const {createInterface}=require('node:readline');
 const {createRoom,admit}=require('./native-room.cjs');
+const {matchesWorkspace,matchesIdentity,validatePage}=require('./workspace.cjs');
 const products=['workbuddy','raccoon','codex'];
 const isId=s=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
 const isThread=s=>typeof s==='string'&&/^(channel|session)-[a-zA-Z0-9-]{4,64}$/.test(s);
@@ -40,7 +41,8 @@ function transport(env){
       }
       data=JSON.parse(Buffer.concat(chunks).toString('utf8'));
     }catch{throw Error('OpenAgents HTTP request unconfirmed')}
-    requireTrue(data?.code===0&&data.data!=null,'Unexpected OpenAgents response');
+    requireTrue(data?.code===0&&data.data!=null&&!data.error&&data.success!==false&&
+      !data.data.error&&data.data.success!==false,'Unexpected OpenAgents response');
     return data.data;
   }
   return {api,id,token,local,origin:u.origin};
@@ -49,11 +51,18 @@ function transport(env){
 async function inspect(connection){
   const {api,id,token}=connection;
   const me=await api('workspaces/'+id+'/me');
-  requireTrue(token?me.tokenAccess===true:me.authenticated===true&&valid(me.email),'OpenAgents identity mismatch');
+  requireTrue(matchesIdentity(me,id,!!token),'OpenAgents identity mismatch');
   const profile=await api('profile?network='+id);
-  requireTrue(profile.id===id&&profile.status==='active','Wrong or inactive workspace');
+  requireTrue(matchesWorkspace(profile,id)&&profile.id===id&&profile.status==='active','Wrong or inactive workspace');
   const result=await api('discover?network='+id);
-  requireTrue(Array.isArray(result.agents)&&Array.isArray(result.channels),'Discovery unavailable');
+  requireTrue(matchesWorkspace(result,id)&&Array.isArray(result.agents)&&Array.isArray(result.channels),'Discovery unavailable');
+  for(const list of [result.agents,result.channels]){
+    const seen=new Set();
+    for(const entry of list){
+      requireTrue(matchesWorkspace(entry,id)&&valid(entry.address)&&!seen.has(entry.address),'Ambiguous discovery');
+      seen.add(entry.address);
+    }
+  }
   return {agents:result.agents,channels:result.channels,me};
 }
 
@@ -94,7 +103,7 @@ async function exclusiveWorkspace(connection,cfg){
   return view;
 }
 
-function makeClient(connection,cfg,marker){
+function makeClient(connection,cfg,marker,bound){
   const {api,id,token}=connection;
   async function available(name){
     const {agents}=await exclusiveWorkspace(connection,cfg);
@@ -110,7 +119,7 @@ function makeClient(connection,cfg,marker){
     const item=channels.find(c=>c.address==='channel/'+thread);
     const channel=await api('workspaces/'+id+'/channels/'+thread);
     requireTrue(item?.visibility==='private'&&item.owner_email===cfg.owner&&item.human_count===1&&
-      channel.name===thread&&channel.workspaceId===id&&channel.visibility==='private'&&
+      matchesWorkspace(channel,id)&&channel.name===thread&&channel.workspaceId===id&&channel.visibility==='private'&&
       channel.ownerEmail===cfg.owner&&channel.status==='active'&&channel.orchestrationMode==='dynamic'&&
       !channel.workflowId&&Array.isArray(channel.participants)&&channel.participants.length&&
       channel.participants.every(n=>cfg.agents.includes(n)),'Require a private thread owned only by the approved operator');
@@ -121,8 +130,8 @@ function makeClient(connection,cfg,marker){
     const target='channel/'+thread;
     const result=await api('events?'+query({network:id,channel:thread,type:'workspace.message.posted',
       limit:100,sort:'desc',...(after?{after}:{})}));
-    requireTrue(Array.isArray(result.events)&&result.events.length<=100&&
-      result.events.every(e=>e.target===target&&isId(e.id)&&e.type==='workspace.message.posted'),'Unexpected thread events');
+    validatePage(result,id);
+    requireTrue(result.events.every(e=>e.target===target&&e.type==='workspace.message.posted'),'Unexpected thread events');
     return result.events;
   }
   function client(name){
@@ -131,26 +140,32 @@ function makeClient(connection,cfg,marker){
       async joinNetwork(){
         await available(name);
         const r=await api('join',{network:id,token,agent_name:name,agent_type:name,server_host:marker,capabilities:[]});
-        requireTrue(r.network_id===id&&r.agent_name===name&&r.status==='online'&&valid(r.session_id),'Unconfirmed registration');
+        requireTrue(matchesWorkspace(r,id)&&r.network_id===id&&r.agent_name===name&&r.status==='online'&&valid(r.session_id),'Unconfirmed registration');
         return r;
       },
       async heartbeat(w,n,_,session_id,presence){
         requireTrue(w===id&&n===name&&valid(session_id),'Session mismatch');
         const r=await api('heartbeat',{network:id,agent_name:name,session_id,...presence});
-        requireTrue(r.status==='online'&&r.agent_name===name,'Unconfirmed heartbeat');
+        requireTrue(matchesWorkspace(r,id)&&r.status==='online'&&r.agent_name===name&&
+          (!Object.hasOwn(r,'session_id')||r.session_id===session_id),'Unconfirmed heartbeat');
       },
       getChannelEvents(w,ch){requireTrue(w===id,'Workspace mismatch');return history(ch)},
       async sendMessage(w,ch,_,content,opts){
         requireTrue(w===id&&opts.senderName===name&&valid(opts.sessionId)&&isId(opts.idempotencyKey),'Invalid delivery');
         await readChannel(ch);
-        return api('events',{network:id,type:'workspace.message.posted',source:'openagents:'+name,
+        bound();
+        const ack=await api('events',{network:id,type:'workspace.message.posted',source:'openagents:'+name,
           target:'channel/'+ch,payload:{message_type:'chat',content},idempotency_key:opts.idempotencyKey,
           metadata:{...opts.metadata,session_id:opts.sessionId}});
+        requireTrue(matchesWorkspace(ack,id)&&
+          (ack.metadata?.session_id===undefined||ack.metadata.session_id===opts.sessionId),
+          'Conflicting message confirmation');
+        return ack;
       },
       async pollPending(w,n,_,{after}){
         requireTrue(w===id&&n===name&&isId(after),'Invalid receipt request');
         const data=await api('events?'+query({network:id,type:'workspace.message.posted',sort:'asc',target_agents:name,after,limit:100}));
-        requireTrue(Array.isArray(data.events)&&data.events.length<=100,'Missing pending events');
+        validatePage(data,id);
         const messages=data.events.filter(e=>e.type==='workspace.message.posted'&&e.source?.startsWith('openagents:')&&
           e.target?.startsWith('channel/')&&e.metadata?.target_agents?.includes(name)).map(e=>({
             messageId:e.id,sessionId:e.target.slice(8),senderName:e.source.slice(11),content:e.payload.content,metadata:e.metadata
@@ -188,9 +203,10 @@ async function listenReviewed(raw,directory,approvals,options={}){
   const c=transport(options.env||process.env),cfg=approveConfig(raw,c);
   requireTrue(path.isAbsolute(directory)&&fs.statSync(directory).isDirectory(),'Absolute workspace directory required');
   const dir=fs.realpathSync.native(directory);
+  const bound=require('./consumer.cjs').bindDirectory(directory,dir);
   requireTrue(!path.relative(dir,directory),'Use a physical directory');
   const local=localState(c,cfg,dir,options.state||path.join(os.homedir(),'.cross-agent','openagents'));
-  const remote=makeClient(c,cfg,local.marker);
+  const remote=makeClient(c,cfg,local.marker,bound);
   const runner=options.runner||adapters(cfg,dir);
   const db=new (require('node:sqlite').DatabaseSync)(path.join(local.location,'host.sqlite'));
   let room,timer,lost=false;
@@ -199,7 +215,8 @@ async function listenReviewed(raw,directory,approvals,options={}){
     for(const n of cfg.agents)await remote.available(n);
     for(const n of cfg.agents)requireTrue(await runner.check(n)===true,'Local adapter unavailable');
     room=createRoom({workspaceId:c.id,token:c.token,owner:cfg.owner,limit:cfg.limit,root:local.root,
-      reservationRoot:local.location,client:remote.client,readChannel:remote.readChannel,run:runner.run,
+      reservationRoot:local.location,client:remote.client,readChannel:remote.readChannel,
+      async run(...args){ bound(); const result=await runner.run(...args); bound(); return result; },
       requestFor(name,root,eventId){
         if(name==='codex')return require('node:crypto').randomUUID();
         // Share the first reservation with consumer and group, even when the

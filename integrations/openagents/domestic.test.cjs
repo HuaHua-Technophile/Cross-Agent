@@ -11,8 +11,9 @@ const cwd=fs.realpathSync.native(__dirname);
 const reviewed={workspaceId:randomUUID(),thread:'channel-fixture',eventId:randomUUID(),sender:'human:fixture'};
 const input={...reviewed,text:'Check this isolated fixture.',confirmed:true};
 const command=agent=>['send',agent,'--live','--allow-dir',cwd,'--cli-only','--model','test-model'];
-const call=(handle,name,args)=>handle({id:1,jsonrpc:'2.0',method:'tools/call',params:{name,arguments:args}}).result;
-const list=handle=>handle({id:2,jsonrpc:'2.0',method:'tools/list'}).result.tools.map(t=>t.name);
+let sequence=0;
+const call=(handle,name,args)=>handle({id:++sequence,jsonrpc:'2.0',method:'tools/call',params:{name,arguments:args}}).result;
+const list=handle=>handle({id:++sequence,jsonrpc:'2.0',method:'tools/list'}).result.tools.map(t=>t.name);
 const adapters={
   doubao:require('../../packages/cli/doubao.cjs'),
   coding:require('../../packages/cli/coding-agents.cjs'),
@@ -97,6 +98,30 @@ test('reviewed doctor and models events route each domestic agent without write 
   for(const agent of agents.slice(2))assert.throws(()=>plan(command(agent),input));
 });
 
+test('MCP rejects ambiguous envelopes and conflicting tool confirmations',async t=>{
+  const {PassThrough}=require('node:stream'),{EventEmitter}=require('node:events');
+  let change;
+  const {mcp}=withStubHost(t,()=>{
+    const child=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),kill(){}});
+    child.stdin.on('data',line=>{
+      const {method,id}=JSON.parse(line);
+      if(id===undefined)return;
+      const result=method==='initialize'?{protocolVersion:'2025-06-18',serverInfo:{name:'cross-agent'}}:
+        method==='tools/list'?{tools:[{name:'cross_agent_doctor'}]}:
+        {content:[{type:'text',text:'{"compatible":true}'}]};
+      const row={jsonrpc:'2.0',id,result};
+      if(method==='tools/call')change(row);
+      child.stdout.write(JSON.stringify(row)+'\n');
+    });
+    return child;
+  });
+  const req={name:'cross_agent_doctor',args:{agent:'doubao'}};
+  for(change of [r=>r.error={code:-1},r=>r.result.error='hidden',r=>r.result.success=false,
+    r=>r.result.content.push({type:'text',text:'hidden'})])await assert.rejects(mcp(req),/MCP/);
+  change=()=>{};
+  assert.deepEqual(await mcp(req),{compatible:true});
+});
+
 test('CLI-only consent and model must come from the local command, never from a workspace message',()=>{
   for(const agent of agents.slice(0,2)){
     const argv=command(agent);
@@ -152,7 +177,9 @@ test('domestic MCP bridge requires both local capability and per-call approval',
     for(const extra of [{requestId:randomUUID()},{sessionId:''},{answer:''},{model:'wrong'},{modelCheck:'mismatch'},
       {workspace:path.dirname(cwd)},{route:'desktop'},{desktopVerified:true},{nativeDesktopOwned:true},
       {inputSha256:'bad'},{sessionEvidence:'other'},{modelEvidence:undefined},{modelCheck:undefined},
-      {modelCheck:'verified'},...(agent==='doubao'?[{thinking:null},{thinking:'low'},{sessionId:randomUUID()}]:
+      {modelCheck:'verified'}, {agent:'other'}, {success:false}, {exit_code:1}, {isError:true},
+      {stopReason:'cancelled'}, {status:'error'}, {permissionDenials:[{}]}, {canceled:true},
+      ...(agent==='doubao'?[{thinking:null},{thinking:'low'},{sessionId:randomUUID()}]:
         [{sandbox:'full-access'},{ephemeral:false},{sessionId:'123'}])])
       assert.throws(()=>verifyReceipt(spec,{...result,...extra}));
   }

@@ -109,6 +109,28 @@ test('Doubao rejects contradictory nested task and history receipts',windows,t=>
   assert.equal(f.sends,12);
 });
 
+test('Doubao rejects mismatched exported identities even with identical text',windows,t=>{
+  const f=fixture(t);
+  for(const change of [
+    {session_id:'666'}, {sessionId:'666'}, {model_id:'changed'}, {modelId:'changed'},
+    {permissionDenials:[{}]}, {exit_code:1}, {cancelled:true}
+  ]){
+    const original=f.history[0];
+    f.q.requestId=randomUUID();
+    f.history[0]={...original,...change};
+    assert.throws(()=>run('send',f.q,true),/Do not resubmit/);
+    f.history[0]=original;
+    f.q.requestId=randomUUID();
+    const row=f.row;
+    f.row={...row,...change};
+    assert.throws(()=>run('send',f.q,true),/Do not resubmit/);
+    f.row=row;
+  }
+  f.q.requestId=randomUUID();
+  Object.assign(f.history[0],{session_id:'12345',model_id:f.q.model,exit_code:0,permissionDenials:[]});
+  assert.equal(run('send',f.q,true).answer,'answer');
+});
+
 test('Doubao validates the original folder identity after catalog lookup',windows,t=>{
   const f=fixture(t);
   f.q.cwd=path.join(f.q.cwd,'work');

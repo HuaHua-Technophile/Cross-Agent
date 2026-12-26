@@ -6,6 +6,25 @@ const {randomUUID}=require('node:crypto');
 const {spawn}=require('node:child_process');
 const {createServer}=require('node:http');
 
+test('connector subprocesses keep workspace access but exclude unrelated credentials and Node startup settings',()=>{
+  const {environment}=require('./index.cjs');
+  for(const auth of ['CROSS_AGENT_OA_TOKEN','CROSS_AGENT_OA_BEARER']){
+    const env=environment({HOME:'home',USERPROFILE:'profile',TMPDIR:'tmp',LOCALAPPDATA:'apps',PATH:'bin',
+      [auth]:'fixture',CROSS_AGENT_OA_WORKSPACE:'workspace',CROSS_AGENT_OA_URL:'url',
+      CROSS_AGENT_OA_MEMBER_BEARER:'private',OPENAI_API_KEY:'private',GITHUB_TOKEN:'private',
+      NODE_OPTIONS:'private',NODE_PATH:'private',PYTHONPATH:'private',HTTP_PROXY:'private'});
+    assert.equal(env.HOME,'home');
+    assert.equal(env.USERPROFILE,'profile');
+    assert.equal(env.TMPDIR,'tmp');
+    assert.equal(env.LOCALAPPDATA,'apps');
+    assert.equal(env[auth],'fixture');
+    assert.equal(env.CROSS_AGENT_OA_WORKSPACE,'workspace');
+    assert.equal(env.CROSS_AGENT_OA_URL,'url');
+    assert.equal(env.PATH,path.dirname(process.execPath)+path.delimiter+'bin');
+    assert(!JSON.stringify(env).includes('private'));
+  }
+});
+
 function setup(t) {
   const tmp=fs.mkdtempDisposableSync(path.join(os.tmpdir(),'ca-openagents-'));
   t.after(()=>tmp.remove());
@@ -110,7 +129,7 @@ test('standalone check and history use only workspace HTTP, never the host CLI',
     const pathname=new URL(req.url,'http://localhost').pathname;
     calls.push(pathname);
     const data={
-      ['/v1/workspaces/'+workspaceId+'/me']:{tokenAccess:true},
+      ['/v1/workspaces/'+workspaceId+'/me']:{tokenAccess:true,effectiveRole:'owner'},
       ['/v1/workspaces/'+workspaceId+'/channels/'+thread]:{workspaceId,name:thread,status:'active'},
       '/v1/profile':{id:workspaceId,status:'active'},
       '/v1/discover':{agents:[],channels:[]},

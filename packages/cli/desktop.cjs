@@ -4,6 +4,7 @@
 // directory. Neither the launcher nor the CLI path comes from a chat event.
 const cp = require('node:child_process');
 const fs = require('node:fs/promises');
+const {statSync,realpathSync}=require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 
@@ -98,10 +99,23 @@ function createDesktop({cwd,cli}) {
   requireState([cwd,cli].every(p=>text(p) && path.isAbsolute(p) &&
     (process.platform!=='win32'||/^[a-z]:[\\/]/i.test(p))),'Absolute local paths required.');
   const cliDir = path.dirname(cli), inFlight = new Set();
-  const invoke = (action,name,input) => json(process.execPath,
+  const targets=[cwd,cli].map(file=>({file,identity:statSync(file,{bigint:true})}));
+  function bound(){
+    for(const {file,identity} of targets){
+      const current=statSync(file,{bigint:true});
+      requireState(sameDirectory(realpathSync.native(file),file)&&current.dev===identity.dev&&
+        current.ino===identity.ino,'Desktop target changed.');
+    }
+  }
+  const invoke = async (action,name,input) => {
+    bound();
+    const result=await json(process.execPath,
     [cli,action,name,...(action==='send'?['--live']:[])],cliDir,
     action==='send'?(name==='raccoon'?raccoonSendTimeoutMs:850000):100000,
     input ? JSON.stringify(input) : '');
+    bound();
+    return result;
+  };
   async function ready(name) {
     requireState(supported(name),'Unknown desktop product.');
     requireState(sameDirectory(await fs.realpath(cwd),cwd) && (await fs.stat(cwd)).isDirectory() &&
