@@ -95,6 +95,7 @@ test('Doubao preserves uncertain reservations and never leaks CLI diagnostics',w
 test('Doubao rejects contradictory nested task and history receipts',windows,t=>{
   const f=fixture(t),good=f.row;
   for(const change of [{is_error:true},{isError:true},{success:false},{error:'private detail'},
+    {status:'failed'},{stop_reason:'cancelled'},{finishReason:'interrupted'},
     {permission_denials:[{}]},{permission_denials:{}},{session_id:'666'},{model_id:'switched'}]){
     f.q.requestId=randomUUID();
     f.row={...good,result:{...good.result,...change}};
@@ -105,7 +106,7 @@ test('Doubao rejects contradictory nested task and history receipts',windows,t=>
   f.row=good;
   f.history[0].is_error=true;
   assert.throws(()=>run('send',f.q,true),/Do not resubmit/);
-  assert.equal(f.sends,9);
+  assert.equal(f.sends,12);
 });
 
 test('Doubao validates the original folder identity after catalog lookup',windows,t=>{

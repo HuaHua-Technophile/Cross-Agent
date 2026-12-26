@@ -216,7 +216,10 @@ function output(events,answer,model){
         turnId=part.turn_id;
       }
     }
-    if(i<2||i===records.length-1)continue;
+    if(i<2||i===records.length-1){
+      if(Object.hasOwn(r,'item'))throw Error();
+      continue;
+    }
     const it=r.item;
     if(!it||!token(it.id)||!token(it.type)||done.has(it.id)||it.error||
        ['error','failed','cancelled','denied','interrupted'].includes(it.type)||

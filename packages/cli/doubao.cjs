@@ -54,6 +54,8 @@ function result(raw,kind) {
 
 function contradictory(part){
   return !part||part.error||part.is_error||part.isError||part.success===false||
+    [part.status,part.stop_reason,part.stopReason,part.finish_reason,part.finishReason].some(
+      x=>x!=null&&(typeof x!=='string'||!/^(success|succeeded|done|completed|finished|end_turn|stop)$/i.test(x)))||
     (part.permission_denials!==undefined&&(!Array.isArray(part.permission_denials)||part.permission_denials.length));
 }
 
