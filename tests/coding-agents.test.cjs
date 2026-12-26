@@ -82,6 +82,8 @@ test('coding CLI checks installer and version, and distinguishes catalog access 
   assert(!JSON.stringify(blocked).includes('private'));
   f.models={status:1,stderr:'AK/SK required'};
   assert.equal(run('models','codearts').reason,'authentication-required');
+  f.models={status:0,stdout:'认证失败，没有设置环境变量CODEARTS_CLI_AK/CODEARTS_CLI_SK',stderr:''};
+  assert.equal(run('models','codearts').reason,'authentication-required');
   f.version='0.0.0';
   assert.equal(run('doctor','trae-cn').compatible,false);
   f.signed=false;
@@ -156,6 +158,7 @@ test('TRAE rejects failure, ID drift, missing terminal evidence and inconsistent
     x=>{x.events[3].item.is_error=true},
     x=>{x.events[3].item.isError=true},
     x=>{x.events[3].item.success=false},
+    ...[0,null,'false'].map(value=>x=>{x.events[4].success=value}),
     x=>{x.events[3].item.permission_denials=[{}]},
     x=>{x.events[3].item.permission_denials='invalid'},
     x=>{x.events[3].item.thread_id=randomUUID()},

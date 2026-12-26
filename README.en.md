@@ -17,7 +17,7 @@
 
 <div align="center">
 
-A host agent discovers installed Windows harnesses, checks the selected adapter and wakes the requested product. WorkBuddy and SenseTime Raccoon support native desktop sessions and continuation. Doubao and TRAE CN support explicitly approved CLI-only requests. TRAE requires a working read-only sandbox. CodeArts, Qwen Work and AStudio provide diagnostics.
+A host agent discovers installed Windows harnesses, checks the selected adapter and wakes the requested product. WorkBuddy and SenseTime Raccoon support native desktop sessions and continuation. Doubao and TRAE CN support explicitly approved CLI-only requests. TRAE requires a working read-only sandbox. CodeArts supports [opt-in terminal dispatch](docs/integration.md#local-cli-options) in an already trusted folder. Doubao can also open the CLI reply in its desktop client. Qwen Work and AStudio provide diagnostics.
 
 </div>
 

@@ -41,10 +41,10 @@ Cross-brand Native Desktop Agent Interoperability Framework
 | --- | --- | --- |
 | [腾讯 WorkBuddy](packages/workbuddy/README.md) 5.13.2 | 受管扩展 | 在普通工作区指定项目目录，沿用原会话续聊。首次安装扩展前需完全退出客户端 |
 | [商汤小浣熊](packages/raccoon/README.md) 1.3.7 | Box Agent 1.0.10 与 ACP | 原生会话、续聊和本机运行证据。服务端精确思考档位和窗口上限仍未独立验证 |
-| 豆包 CLI 2.41.1 | 实验性独立命令行 | 校验签名并列出模型，支持单轮派单与导出核对。需明确允许 CLI 历史，桌面侧栏与实际模型均未证实 |
+| 豆包 CLI 2.41.1 | 实验性独立命令行 | 校验签名并列出模型，支持单轮派单与导出核对。可用 `--desktop-view` 打开对应桌面对话，任务仍由 CLI 发起。侧栏留存与实际模型未证实 |
 | Codex | 主智能体或可选工作区成员 | 可通过已有 OpenAgents 工作区参与讨论，使用独立临时 CLI 会话 |
 | TRAE CN | 独立 CLI | 查询模型，按只读沙箱预检 ACP 会话。预检通过后才允许单轮派单。Windows 沙箱不可用时停止 |
-| 华为码道 | CodeArts CLI | 检查签名和版本，查询受信目录下可用的模型。未开放派单 |
+| 华为码道 | CodeArts CLI | 核对签名、版本和模型。在已信任的目录中，可用 `--tui` 通过已登录的交互终端派发单轮任务 |
 | 千问办公 | 客户端内置 CLI | 查询版本、命令和 CLI 登录状态。未开放桌面派单 |
 | 讯飞 AStudio | Astron Code | 核对内置程序，检查 MCP 工具、CLI 登录状态与隔离模型目录。未开放派单 |
 
@@ -129,7 +129,8 @@ $job | ConvertTo-Json -Compress | cross-agent send workbuddy --live
 
 - 运行 `cross-agent mcp` 提供只读发现、诊断和模型查询。只有显式开启 `--live --allow-dir` 才能唤醒、配置与派单。见 [MCP 接入](docs/integration.md)。
 - [OpenAgents 连接器](integrations/openagents/README.md) 只对接已有工作区。未配置时不访问 OpenAgents，不安装前后端，不会启动监听服务。
-- 豆包使用 `cross-agent models doubao` 探测模型。仅在用户同意独立 CLI 会话后运行 `cross-agent send doubao --cli-only --live`，输入含 cwd、requestId、task 和确切 model 的 JSON，可附 thinking。不能用它满足桌面会话要求。
+- 豆包使用 `cross-agent models doubao` 探测模型。仅在用户同意独立 CLI 会话后运行 `cross-agent send doubao --cli-only --live`，输入含 cwd、requestId、task 和确切 model 的 JSON，可附 thinking。加 `--desktop-view` 可能将桌面窗口切到前台。连接器用桌面日志核对会话、消息编号和回复长度，无法据此确认正文逐字显示或桌面接管执行。
+- 华为码道需使用 Python 3.11 及以上版本并安装 `pywinpty==3.1.2`。先用 `cross-agent models codearts --tui` 查看本地缓存，再用 `cross-agent probe codearts --tui` 核对终端选中的模型。获准后运行 `cross-agent send codearts --tui --cli-only --live`。[输入格式和限制](docs/integration.md#local-cli-options)适用于本机命令行。
 
 ## 🛠️ 参与开发
 

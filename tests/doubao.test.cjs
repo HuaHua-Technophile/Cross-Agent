@@ -94,9 +94,11 @@ test('Doubao preserves uncertain reservations and never leaks CLI diagnostics',w
 
 test('Doubao rejects contradictory nested task and history receipts',windows,t=>{
   const f=fixture(t),good=f.row;
-  for(const change of [{is_error:true},{isError:true},{success:false},{error:'private detail'},
+  const failures=[{is_error:true},{isError:true},{success:false},{error:'private detail'},
+    {success:0},{success:null},{success:'false'},
     {status:'failed'},{stop_reason:'cancelled'},{finishReason:'interrupted'},
-    {permission_denials:[{}]},{permission_denials:{}},{session_id:'666'},{model_id:'switched'}]){
+    {permission_denials:[{}]},{permission_denials:{}},{session_id:'666'},{model_id:'switched'}];
+  for(const change of failures){
     f.q.requestId=randomUUID();
     f.row={...good,result:{...good.result,...change}};
     assert.throws(()=>run('send',f.q,true),e=>/Do not resubmit/.test(e.message)&&!e.message.includes('private'));
@@ -106,7 +108,7 @@ test('Doubao rejects contradictory nested task and history receipts',windows,t=>
   f.row=good;
   f.history[0].is_error=true;
   assert.throws(()=>run('send',f.q,true),/Do not resubmit/);
-  assert.equal(f.sends,12);
+  assert.equal(f.sends,failures.length+1);
 });
 
 test('Doubao rejects mismatched exported identities even with identical text',windows,t=>{

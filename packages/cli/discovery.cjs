@@ -10,7 +10,7 @@ const products = [
   ['doubao', '豆包', 'cli-only'],
   ['codex', 'Codex', 'discovery-only'],
   ['trae-cn', 'TRAE CN', 'cli-only'],
-  ['codearts', 'CodeArts Agent', 'diagnostics-only'],
+  ['codearts', 'CodeArts Agent', 'cli-only'],
   ['qwenwork', '千问办公', 'diagnostics-only'],
   ['astudio', 'AStudio', 'diagnostics-only']
 ];
@@ -149,6 +149,7 @@ function discover() {
       !adapterAvailable ? 'install-adapter' : 'doctor') : null;
     return {id,name,route,installed,running,dispatchSupported,adapterAvailable,readiness,nextAction,
       ...(driver?{connector:'@cross-agent/'+id,cliOnlyRoute:route==='cli-only',requiresCliConsent:route==='cli-only'}:{}),
+      ...(id==='codearts'?{requiresTui:true}:{}),
       ...(id==='doubao' ? {cliInstalled:flag(rows?.doubaoCli)} : {})};
   });
   const partial = items.some(row=>row.installed===null || row.running===null || row.cliInstalled===null);

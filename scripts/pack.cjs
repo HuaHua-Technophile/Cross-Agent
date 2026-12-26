@@ -30,11 +30,16 @@ function standalone(root,name,stage){
     files.push(file,'standalone.cjs');
     copy(root+'/scripts','standalone.cjs');
     copy(source,file);
+    const extras=name==='codearts'?['codearts-tui.cjs','codearts-tui.py']:name==='doubao'?['doubao-desktop.cjs']:[];
+    for(const extra of extras){
+      files.push(extra);
+      copy(source,extra);
+    }
     const call=name==='doubao'?'driver.run':"(action,input,live)=>driver.run(action,'"+name+"',input,live)";
     fs.writeFileSync(path.join(stage,'index.cjs'),`#!/usr/bin/env node
 'use strict';
 const driver=require('./${file}');
-const entry=require('./standalone.cjs')('${name}',${call});
+const entry=require('./standalone.cjs')('${name}',${call}${name==='codearts'?",require('./codearts-tui.cjs').run":''});
 module.exports={run:entry.run};
 if(require.main===module)try{entry.main(process.argv.slice(2))}catch(e){console.error(e.message);process.exitCode=1}
 `,{flag:'wx'});
@@ -42,7 +47,8 @@ if(require.main===module)try{entry.main(process.argv.slice(2))}catch(e){console.
 
 Run \`${bin} doctor\` for local compatibility, then \`${bin} models\` to check the catalog. A successful executable check does not establish login, model access or desktop history. No app, desktop automation, account or workspace is bundled.
 
-${['doubao','trae-cn'].includes(name)?'For explicitly approved CLI-only work, pipe one JSON object with requestId (UUID), task, exact model and absolute cwd to '+bin+' send --cli-only --live. Never retry an uncertain result.':'This connector supports diagnostics only. Task submission is disabled.'}
+${name==='codearts'?'For an already trusted folder and a signed-in TUI, install Python and pywinpty 3.1.2, then use models --tui with JSON {cwd} on stdin. Check the exact model with probe --tui and {cwd,model}. Use send --tui --cli-only --live with {cwd,model,requestId,task} only after approval. Do not send secrets.': ['doubao','trae-cn'].includes(name)?'For explicitly approved CLI-only work, pipe one JSON object with requestId (UUID), task, exact model and absolute cwd to '+bin+' send --cli-only --live. Never retry an uncertain result.':'This connector supports diagnostics only. Task submission is disabled.'}
+${name==='doubao'?'With the matching signed desktop app, add --desktop-view to open the CLI reply in the desktop. This can bring it to the foreground. The adapter checks fresh desktop log events for the returned message; CLI ownership is unchanged.':''}
 `,{flag:'wx'});
   }
   fs.writeFileSync(path.join(stage,'package.json'),JSON.stringify(pkg,null,2)+'\n',{flag:'wx'});

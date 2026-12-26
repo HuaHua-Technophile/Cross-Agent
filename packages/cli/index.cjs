@@ -184,7 +184,7 @@ async function wizard(agent){
 }
 function main(argv){
   const [action,agent,flag]=argv;
-  if(!action||action==='--help')return console.log('cross-agent run raccoon --live (--project NAME | --cwd DIR) [--stream-text | --approved-auto-restart [--monitor-seconds N] [--batch | --session]] (UTF-8 stdin)\ncross-agent discover | guide | progress raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao|trae-cn|codearts|qwenwork|astudio\ncross-agent send doubao|trae-cn --cli-only --live\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH [--allow-cli-only]]\ncross-agent openagents check|listen|workspace|consumer|group');
+  if(!action||action==='--help')return console.log('cross-agent run raccoon --live (--project NAME | --cwd DIR) [--stream-text | --approved-auto-restart [--monitor-seconds N] [--batch | --session]] (UTF-8 stdin)\ncross-agent discover | guide | progress raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao|trae-cn|codearts|qwenwork|astudio\ncross-agent send doubao --cli-only --live [--desktop-view]\ncross-agent send trae-cn --cli-only --live\ncross-agent doctor|models|probe codearts --tui (JSON stdin)\ncross-agent send codearts --tui --cli-only --live (JSON stdin)\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH [--allow-cli-only]]\ncross-agent openagents check|listen|workspace|consumer|group');
   const print=value=>console.log(JSON.stringify(value));
   if(action==='run'&&agent==='raccoon'){
     const pc=require('./raccoon-run.cjs');
@@ -209,6 +209,11 @@ function main(argv){
     catch{throw Error('Expected one JSON request on stdin.')}
   };
   if(other.includes(agent)){
+    if(agent==='doubao'&&action==='send'&&argv.length===5&&['--cli-only','--live','--desktop-view'].every(k=>argv.includes(k)))
+      return require('./doubao.cjs').run('send',input(),true,true).then(print).catch(error=>{console.error(error.message);process.exitCode=1});
+    if(agent==='codearts'&&flag==='--tui'&&((['doctor','models','probe'].includes(action)&&argv.length===3)||
+       (action==='send'&&argv.length===5&&argv.includes('--live')&&argv.includes('--cli-only'))))
+      return print(require('./codearts-tui.cjs').run(action,input(),action==='send'));
     if(['doctor','models'].includes(action)&&argv.length===2)return print(connector(action,agent));
     if(action==='models'&&agent==='codearts'&&argv.length===4&&flag==='--cwd')
       return print(connector(action,agent,{cwd:argv[3]}));

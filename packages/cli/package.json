@@ -30,6 +30,9 @@
     "desktop.cjs",
     "discovery.cjs",
     "doubao.cjs",
+    "doubao-desktop.cjs",
+    "codearts-tui.cjs",
+    "codearts-tui.py",
     "coding-agents.cjs",
     "office-agents.cjs",
     "AGENTS.md"

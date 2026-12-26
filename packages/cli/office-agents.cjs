@@ -12,6 +12,11 @@ const astronDigest = '54e033ba2acc587361f4ddb51a3dc4cc927a434a2b2eb3b719787a1a2c
 const astron = 'acode-windows-x64.exe';
 const tools = ['codex', 'codex-reply'];
 const protocol = '2025-06-18';
+const operationMs=8000, handshakeMs=5500;
+// AStudio doctor runs version, MCP handshake, default CLI status,
+// registration check and registered CLI status, sequentially. Leave time
+// for process startup, hashing and teardown below the 65s MCP host deadline.
+const probeMs=4*operationMs+handshakeMs+10000;
 
 function isolated(dir) {
   const env = { TEMP:dir, TMP:dir, HOME:dir, USERPROFILE:dir, LOCALAPPDATA:dir, APPDATA:dir,
@@ -38,9 +43,9 @@ function locate(name) {
   return present[0];
 }
 
-function invoke(exe,args,dir,input='',extra={}) {
+function invoke(exe,args,dir,input='',extra={},timeout=operationMs) {
   const result=cp.spawnSync(exe,args,{input,cwd:dir,env:{...isolated(dir),...extra},
-    timeout:18000,maxBuffer:256*1024,encoding:'utf8',windowsHide:true,shell:false});
+    timeout,maxBuffer:256*1024,encoding:'utf8',windowsHide:true,shell:false});
   if (result.status!==0 || result.error) throw Error('Unconfirmed capability');
   return result.stdout.trim();
 }
@@ -56,19 +61,50 @@ function qwen(exe,dir) {
   const help=invoke(exe,['--help'],dir);
   const commands=['tools','user','version'].filter(k=>new RegExp('^  '+k+'\\s','m').test(help));
   if (!commands.includes('tools')||!commands.includes('user')) throw Error('Unrecognized capabilities');
+  const cliLoginCommands=['login','auth'].filter(k=>new RegExp('^  '+k+'\\s','m').test(help));
   return {version,commands,transport:'bundled-cli',identityCheck:'signed-publisher',
+    cliLoginCommands,desktopLoginReuse:'unverified',
     reason:'no-verified-desktop-submit',catalogSource:'unavailable'};
 }
 
 function cleanResponse(row){
   return !!row&&typeof row==='object'&&!Array.isArray(row)&&!row.error&&!row.isError&&!row.is_error&&
-    row.success!==false&&(row.code==null||[0,200,'0','200'].includes(row.code));
+    (!Object.hasOwn(row,'success')||row.success===true)&&(row.code==null||[0,200,'0','200'].includes(row.code));
+}
+
+// Only accept explicit positive flags. A stale userId can accompany an
+// authentication failure inside a nested object even on a zero exit.
+function qwenIdentity(row){
+  const user=Object.hasOwn(row,'data')?row.data:row;
+  if(!cleanResponse(row)||!cleanResponse(user))return false;
+  const pending=[row];
+  while(pending.length){
+    for(const [key,value] of Object.entries(pending.pop())){
+      const name=key.replaceAll('_','').toLowerCase();
+      if(['success','loggedin','isloggedin','authenticated','isauthenticated','login','islogin','ok'].includes(name)&&value!==true)return false;
+      if(name==='status'&&![0,200,'0','200','ok','success','authenticated','logged_in','logged-in'].includes(
+        typeof value==='string'?value.trim().toLowerCase():value))return false;
+      if(name==='code'&&![0,200,'0','200'].includes(value))return false;
+      if((name==='error'||name==='iserror')&&value!=null&&value!==false)return false;
+      if(value&&typeof value==='object')pending.push(value);
+    }
+  }
+  const id=user.userId??user.user_id??user.id;
+  return typeof id==='string'?!!id.trim():Number.isSafeInteger(id)&&id>0;
+}
+
+function astronAuth(code,text){
+  const line=text.trim();
+  if(code===1&&/^not logged in\.?$/i.test(line))return 'not-logged-in';
+  // Accept only a single known status line, rejecting mixed stdout/stderr.
+  return code===0&&/^logged in (?:with|using) (?:ChatGPT|(?:an? )?API key)$/i.test(line)
+    ?'logged-in':'unverified';
 }
 
 // Query only the vendor's CLI in the current Windows profile. Never read a
 // credential file or pass caller tokens, URLs, proxy flags or key overrides.
 // QwenWork's "user me" can contact its official service. Never query wallets.
-function cliAuth(name,exe,dir) {
+function cliAuth(name,exe,dir,acodeHome) {
   const env={ TEMP:dir, TMP:dir, USERPROFILE:os.homedir(), HOME:os.homedir() };
   for (const key of ['SystemRoot','WINDIR','ProgramFiles','ProgramFiles(x86)','ProgramData','SystemDrive',
     'APPDATA','LOCALAPPDATA','HOMEDRIVE','HOMEPATH','USERNAME','USERDOMAIN']) {
@@ -76,25 +112,37 @@ function cliAuth(name,exe,dir) {
   }
   env.PATH=path.join(env.SystemRoot,'System32');
   const astronCli=name==='astudio';
+  if (astronCli&&acodeHome) env.ACODE_HOME=acodeHome;
   try {
     const result=cp.spawnSync(exe,astronCli?['login','status']:['user','me','--output','json','--timeout','5s'],{
-      cwd:dir,env,timeout:8000,maxBuffer:65536,encoding:'utf8',windowsHide:true,shell:false,input:''
+      cwd:dir,env,timeout:operationMs,maxBuffer:65536,encoding:'utf8',windowsHide:true,shell:false,input:''
     });
     if(result.error||result.signal)return 'unverified';
     const status=(String(result.stdout||'')+'\n'+String(result.stderr||'')).trim();
+    if(astronCli)return astronAuth(result.status,status);
     if(result.status===1&&/not logged in|authentication failed|please login first|please log in first/i.test(status))
       return 'not-logged-in';
-    if(result.status!==0)return 'unverified';
-    if(astronCli)return /^logged in (with|using)\s/i.test(status)&&
-      !/not logged in|authentication failed|please log ?in first/i.test(status)?'logged-in':'unverified';
-    const row=JSON.parse(result.stdout);
-    if(!cleanResponse(row))return 'unverified';
-    const user=Object.hasOwn(row,'data')?row.data:row;
-    if(!cleanResponse(user)||[row,user].some(x=>x.loggedIn===false||x.isLoggedIn===false||
-       x.authenticated===false||x.login===false||['failed','error','unauthorized','expired'].includes(x.status)))return 'unverified';
-    const id=user.userId??user.user_id??user.id;
-    return (typeof id==='string'&&id.trim()||Number.isSafeInteger(id)&&id>0)?'logged-in':'unverified';
+    if(result.status!==0||result.stderr?.trim())return 'unverified';
+    return qwenIdentity(JSON.parse(result.stdout))?'logged-in':'unverified';
   } catch {return 'unverified'}
+}
+
+// The packaged Windows client can use a different Acode profile from the
+// standalone CLI. Only check the vendor's fixed managed location when the
+// production registration matches it. Never accept a path from a caller,
+// attempt a login, or return account, registry or file contents.
+function registeredCliAuth(exe,dir) {
+  try {
+    const home=path.join(os.homedir(),'AppData','Local','Programs','AStudio Data','runtime','acode-home');
+    if(!fs.statSync(home).isDirectory()||path.relative(home,fs.realpathSync.native(home)))return 'unverified';
+    const shell=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+    const match="$ErrorActionPreference='Stop';"+
+      "$homePath=Get-ItemPropertyValue -LiteralPath 'HKCU:\\Software\\AStudioStorage' -Name ProductionAcodeHome;"+
+      "if($homePath -isnot [string] -or $homePath -ne $env:CA_EXPECTED_HOME){exit 1};'matched'";
+    if(invoke(shell,['-NoProfile','-NonInteractive','-Command',match],dir,'',{CA_EXPECTED_HOME:home})!=='matched')
+      return 'unverified';
+    return cliAuth('astudio',exe,dir,home);
+  }catch{return 'unverified'}
 }
 
 // An isolated helper keeps the public CLI synchronous while sequencing the vendor handshake.
@@ -103,7 +151,7 @@ function query(exe,dir,mcp) {
     const child=cp.spawn(exe,[mcp?'mcp-server':'app-server'],{
       cwd:dir,env:isolated(dir),windowsHide:true,shell:false,stdio:['pipe','pipe','ignore']});
     const fail=()=>{child.kill();reject(Error('Capability query failed'))};
-    const timer=setTimeout(fail,5500);
+    const timer=setTimeout(fail,handshakeMs);
     child.once('error',fail);
     child.stdin.on('error',fail);
     const send=(method,id,params)=>child.stdin.write(JSON.stringify({jsonrpc:'2.0',method,id,params})+'\n');
@@ -173,7 +221,8 @@ async function worker(action) {
     if (!checkTools(await query(exe,dir,true))) throw Error();
     const items=action==='models'?modelItems(await query(exe,dir,false)):undefined;
     const auth=action==='doctor'?cliAuth('astudio',exe,dir):undefined;
-    console.log(JSON.stringify({items,auth}));
+    const registeredAuth=action==='doctor'?registeredCliAuth(exe,dir):undefined;
+    console.log(JSON.stringify({items,auth,registeredAuth}));
   } finally {scratch.remove()}
 }
 
@@ -197,17 +246,23 @@ function run(action,name,q={},live=false) {
     }
     // Keep only the real home path for locating the bundled binary. The vendor runs with a fresh home.
     const out=JSON.parse(invoke(process.execPath,[__filename,'--probe-astron',action],scratch.path,'',
-      {USERPROFILE:os.homedir()}));
+      {USERPROFILE:os.homedir(),HOME:os.homedir()},probeMs));
     if(!cleanResponse(out))throw Error('Unconfirmed capability');
     if (action==='models') out.items=modelItems({data:out.items});
     return {...base,compatible:true,version:'1.0.9-rc.3',transport:'mcp-stdio',tools:[...tools],
       identityCheck:'pinned-sha256',reason:'desktop-auth-and-history-unverified',
-      ...(action==='doctor'?{cliAuth:['logged-in','not-logged-in'].includes(out.auth)?out.auth:'unverified'}:{}),
+      ...(action==='doctor'?{
+        cliAuth:['logged-in','not-logged-in'].includes(out.auth)?out.auth:'unverified',
+        registeredCliAuth:['logged-in','not-logged-in'].includes(out.registeredAuth)?out.registeredAuth:'unverified',
+        // The reviewed binary's generated LoginAccountParams schema declares
+        // chatgptDeviceCode, not a verified AStudio account device flow.
+        deviceLoginSchema:'chatgptDeviceCode',desktopLoginReuse:'unverified'
+      }:{}),
       ...(action==='models'?{items:out.items,catalogSource:'isolated-app-server',catalogComplete:false}:{})};
   } catch {
     return {...base,reason:base.installed?'unverified-build-or-protocol':'ambiguous-installation'};
   } finally {scratch?.remove()}
 }
-module.exports={run,checkTools,modelItems};
+module.exports={run,checkTools,modelItems,astronAuth};
 if (require.main===module && process.argv[2]==='--probe-astron')
   worker(process.argv[3]).catch(()=>{process.exitCode=1});

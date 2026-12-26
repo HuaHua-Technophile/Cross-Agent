@@ -71,17 +71,84 @@ function guardDirectory(cwd){
 }
 function reason(r){
   const raw=String(r.stderr||'')+'\n'+String(r.stdout||'');
-  if(/filesystem sandbox cannot be enforced|cannot enforce.*read restriction|sandbox.*not supported/i.test(raw))return 'sandbox-unavailable';
+  if(/filesystem sandbox cannot be enforced|cannot enforce.*read restriction|sandbox.*not supported|requires the elevated Windows sandbox backend/i.test(raw))return 'sandbox-unavailable';
   if(/未被信任|未信任|untrusted (?:directory|folder|workspace)|not trusted/i.test(raw))return 'workspace-not-trusted';
   if(/AK\s*\/\s*SK|authentication required|unauthorized|not logged in|登录|认证失败|access key/i.test(raw))return 'authentication-required';
   if(r.error?.code==='ETIMEDOUT')return 'timeout';
   return 'unconfirmed';
+}
+
+// The Windows setup state is diagnostic only. A ready host still has to pass
+// the model-specific read-only ACP probe before receiving a prompt.
+function readiness(row){
+  const allowed=['ready','notConfigured','updateRequired'];
+  if(failedPart(row)||!allowed.includes(row.status)||
+     (row.success!==undefined&&row.success!==true)||
+     ['setupComplete','supportsPermissionProfile'].some(k=>row[k]!=null&&typeof row[k]!=='boolean'))return null;
+  return {status:row.status,setupComplete:row.setupComplete??null,supportsPermissionProfile:row.supportsPermissionProfile??null};
+}
+function queryReadiness(child){
+  return new Promise((resolve,reject)=>{
+    let expected=1,reply,failed=false;
+    const fail=()=>{if(failed)return;failed=true;child.kill()};
+    const timer=setTimeout(fail,12000);
+    child.once('error',fail);
+    child.stdin.on('error',fail);
+    child.once('close',code=>{
+      clearTimeout(timer);
+      if(code===0&&!failed&&reply)resolve(reply);
+      else reject(Error('Windows sandbox readiness unconfirmed.'));
+    });
+    const send=message=>child.stdin.write(JSON.stringify(message)+'\n');
+    require('node:readline').createInterface({input:child.stdout}).on('line',line=>{
+      try{
+        const m=JSON.parse(line);
+        if(failed||!m||typeof m!=='object'||Array.isArray(m))return fail();
+        if(typeof m.method==='string'&&m.id===undefined)return;
+        if(m.method!==undefined||m.id!==expected++||Object.hasOwn(m,'error')||failedPart(m)||
+           (m.success!==undefined&&m.success!==true)||failedPart(m.result))return fail();
+        if(m.id===1){
+          if(m.result.platformFamily!=='windows'||m.result.platformOs!=='windows'||
+             (m.result.success!==undefined&&m.result.success!==true))return fail();
+          send({method:'initialized'});
+          send({id:2,method:'windowsSandbox/readiness',params:null});
+        }else if(m.id===2&&(reply=readiness(m.result))){
+          child.stdin.end();
+        }else fail();
+      }catch{fail()}
+    });
+    send({id:1,method:'initialize',params:{clientInfo:{name:'cross-agent',version:'1.0.0'},capabilities:{experimentalApi:true}}});
+  });
+}
+async function readinessWorker(){
+  const exe=path.join(os.homedir(),...products['trae-cn'].parts);
+  if(!status('trae-cn',exe).compatible)throw Error();
+  return queryReadiness(cp.spawn(exe,['app-server','--stdio'],{cwd:process.cwd(),windowsHide:true,
+    shell:false,env:environment(),stdio:['pipe','pipe','ignore']}));
+}
+function diagnoseWindows(){
+  const unknown={status:'unverified',setupComplete:null,supportsPermissionProfile:null};
+  const temp=fs.mkdtempDisposableSync(path.join(fs.realpathSync.native(os.tmpdir()),'ca-trae-readiness-'));
+  try{
+    const r=invoke(process.execPath,[__filename,'--trae-readiness'],temp.path,'',25000);
+    return r.status===0&&!r.error?readiness(JSON.parse(r.stdout))??unknown:unknown;
+  }catch{return unknown}
+  finally{temp.remove()}
 }
 function catalog(name,exe,cwd){
   const trae=name==='trae-cn';
   const res=invoke(exe,trae?['models','--json']:['models','--pure'],cwd);
   const base={...evidence(name),items:[],catalogVerified:false};
   if(res.status!==0||res.error)return {...base,reason:reason(res)};
+  if(!trae){
+    // CodeArts 26.12.7 sometimes reports a blocked catalog as successful
+    // exit plus a diagnostic. Match the diagnostic, never a provider/model id.
+    const log=require('node:util').stripVTControlCharacters(res.stdout+'\n'+res.stderr);
+    if(/认证失败[，,。:]?\s*没有设置环境变量\s*CODEARTS_CLI_AK\s*\/\s*CODEARTS_CLI_SK\b/i.test(log))
+      return {...base,reason:'authentication-required'};
+    if(/(?:文件夹|工作区|目录)\s*(?:未被信任|未信任)|(?:未被信任|未信任)的(?:文件夹|工作区|目录)|\b(?:untrusted (?:directory|folder|workspace)|(?:directory|folder|workspace) is not trusted)\b/i.test(log))
+      return {...base,reason:'workspace-not-trusted'};
+  }
   try{
     const raw=res.stdout.trim();
     let items;
@@ -131,7 +198,7 @@ async function probeAcp(model){
 }
 function failedPart(part){
   return !part||typeof part!=='object'||Array.isArray(part)||part.error||part.is_error||
-    part.isError||part.success===false||part.cancelled||part.canceled||
+    part.isError||(part.success!==undefined&&part.success!==true)||part.cancelled||part.canceled||
     [part.exit_code,part.exitCode].some(x=>x!=null&&x!==0)||
     [part.permission_denials,part.permissionDenials].some(x=>x!==undefined&&(!Array.isArray(x)||x.length))||
     [part.stop_reason,part.stopReason,part.finish_reason,part.finishReason].some(
@@ -142,7 +209,6 @@ function failedAcp(part,model,phase,session){
   const states=final?['closed','completed','success','succeeded','done','ok']:
     ['ready','initialized','created','active','completed','success','succeeded','ok'];
   return failedPart(part)||(part.status!==undefined&&!states.includes(part.status))||
-    (part.success!==undefined&&part.success!==true)||
     (part.closed!==undefined&&part.closed!==final)||
     [part.model,part.modelId,part.model_id].some(x=>x!==undefined&&x!==model)||
     (session&&[part.sessionId,part.session_id].some(x=>x!==undefined&&x!==session));
@@ -269,7 +335,12 @@ function run(action,name,q={},live=false){
   const verify=send?guardDirectory(cwd):null;
   const exe=path.join(os.homedir(),...products[name].parts);
   const info=status(name,exe);
-  if(action==='doctor')return info;
+  if(action==='doctor'){
+    if(name!=='trae-cn'||!info.compatible)return info;
+    const windowsSandbox=diagnoseWindows();
+    const blocked=windowsSandbox.status==='notConfigured'||windowsSandbox.status==='updateRequired'||windowsSandbox.setupComplete===false;
+    return {...info,windowsSandbox,...(blocked?{sessionReady:false,dispatchSupported:false,reason:'sandbox-unavailable'}:{})};
+  }
   if(!info.compatible)throw Error('Require an installed, signed, tested coding CLI version.');
   verify?.();
   const result=catalog(name,exe,cwd);
@@ -304,9 +375,11 @@ function run(action,name,q={},live=false){
     }finally{temp.remove()}
   }catch{throw Error('TRAE '+failure+' for '+q.requestId+'. Inspect the original request. Do not resubmit.')}
 }
-module.exports={run,checkTransport};
+module.exports={run,checkTransport,queryReadiness};
 if(require.main===module){
-  if(process.argv[2]!=='--trae-acp-check')process.exitCode=1;
+  if(process.argv[2]==='--trae-readiness')
+    readinessWorker().then(value=>console.log(JSON.stringify(value))).catch(()=>{process.exitCode=1});
+  else if(process.argv[2]!=='--trae-acp-check')process.exitCode=1;
   else probeAcp(fs.readFileSync(0,'utf8')).then(result=>console.log(JSON.stringify(result)))
     .catch(()=>{process.exitCode=1});
 }

@@ -11,7 +11,7 @@ const text = v => typeof v === 'string' && v.trim() && !v.includes('\0');
 const exePath = () => path.join(os.homedir(),'AppData','Local','doubao_cli','app','current','doubao.exe');
 const normalize = s => s.replace(/\r\n/g,'\n').trim();
 
-function invoke(exe,args,input='',timeout=30000) {
+function environment() {
   // Never pass the host's API keys, workspace tokens, or prompt via argv.
   const env={};
   for(const k of ['SystemRoot','WINDIR','SystemDrive','ProgramFiles','ProgramFiles(x86)','USERPROFILE',
@@ -19,7 +19,10 @@ function invoke(exe,args,input='',timeout=30000) {
     'ComSpec','HOMEDRIVE','HOMEPATH','PROCESSOR_ARCHITECTURE','COMPUTERNAME','SESSIONNAME','PUBLIC']){
     if(process.env[k])env[k]=process.env[k];
   }
-  const r=cp.spawnSync(exe,args,{cwd:path.dirname(exe),input,env,encoding:'utf8',shell:false,
+  return env;
+}
+function invoke(exe,args,input='',timeout=30000) {
+  const r=cp.spawnSync(exe,args,{cwd:path.dirname(exe),input,env:environment(),encoding:'utf8',shell:false,
     windowsHide:true,timeout,maxBuffer:8*1024*1024});
   if(r.status!==0||r.error)throw Error('Doubao CLI unavailable or request unconfirmed.');
   return r.stdout.trim();
@@ -54,7 +57,7 @@ function result(raw,kind) {
 
 function contradictory(part){
   return !part||typeof part!=='object'||Array.isArray(part)||part.error||part.is_error||part.isError||
-    part.success===false||part.cancelled||part.canceled||
+    (part.success!==undefined&&part.success!==true)||part.cancelled||part.canceled||
     [part.exit_code,part.exitCode].some(x=>x!=null&&x!==0)||
     [part.status,part.stop_reason,part.stopReason,part.finish_reason,part.finishReason].some(
       x=>x!=null&&(typeof x!=='string'||!/^(success|succeeded|done|completed|finished|end_turn|stop)$/i.test(x)))||
@@ -107,7 +110,7 @@ function reserve(id) {
   return file;
 }
 
-function run(action,q={},live=false){
+function run(action,q={},live=false,view=false){
   if(!['doctor','models','send'].includes(action)||!q||Array.isArray(q)||typeof q!=='object'||
       Object.keys(q).some(k=>action!=='send'||!['requestId','task','model','cwd','thinking'].includes(k)))
     throw Error('Unsupported Doubao CLI action or parameters.');
@@ -128,11 +131,11 @@ function run(action,q={},live=false){
   verify();
   const cwd=fs.realpathSync.native(q.cwd);
   const file=reserve(q.requestId);
-  try{
-    const args=['-C',cwd,'--model',item.id,...(q.thinking?['--effort',q.thinking]:[]),
-      '--permission-mode','ask_always','--json','-p','-'];
+  const args=['-C',cwd,'--model',item.id,...(q.thinking?['--effort',q.thinking]:[]),
+      '--permission-mode','ask_always'];
+  function confirm(raw){
     verify();
-    const row=result(invoke(exe,args,q.task,600000),'text');
+    const row=result(raw,'text');
     verify();
     const sessionId=row.session_id,answer=row.result.content;
     if(!text(sessionId)||!/^\d{1,32}$/.test(sessionId)||!text(answer)||
@@ -146,6 +149,12 @@ function run(action,q={},live=false){
     fs.writeFileSync(file,JSON.stringify({status:'confirmed',sessionId}));
     return {...evidence,requestId:q.requestId,sessionId,sessionEvidence:'cli-export',answer,
       model:item.id,modelEvidence:'requested',modelCheck:'unverified',thinking:q.thinking??null};
-  }catch{throw Error('Unconfirmed Doubao request '+q.requestId+'. Inspect the original CLI history. Do not resubmit.')}
+  }
+  function fail(){throw Error('Unconfirmed Doubao request '+q.requestId+'. Inspect the original CLI history. Do not resubmit.')}
+  if(view===true)return require('./doubao-desktop.cjs').send(exe,args,environment(),q.task,verify,confirm).catch(fail);
+  try{
+    verify();
+    return confirm(invoke(exe,[...args,'--json','-p','-'],q.task,600000));
+  }catch{return fail()}
 }
 module.exports={run};

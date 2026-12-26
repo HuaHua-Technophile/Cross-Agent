@@ -6,7 +6,7 @@ const cp=require('node:child_process');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {run,checkTools,modelItems}=require('../packages/cli/office-agents.cjs');
+const {run,checkTools,modelItems,astronAuth}=require('../packages/cli/office-agents.cjs');
 
 function fixture(t, responder) {
   const scratch=fs.mkdtempDisposableSync(path.join(os.tmpdir(),'ca-office-fixture-'));
@@ -70,6 +70,8 @@ test('QwenWork command inventory is not desktop dispatch or an account catalog',
   assert.equal(report.configured,false);
   assert.deepEqual(report.items,[]);
   assert.deepEqual(report.commands,['tools','user','version']);
+  assert.deepEqual(report.cliLoginCommands,[]);
+  assert.equal(report.desktopLoginReuse,'unverified');
   assert(!JSON.stringify(report).includes('private'));
   assert.deepEqual(f.calls.slice(1).map(c=>c.args),[['--version'],['--help']]);
   for(const c of f.calls){
@@ -137,6 +139,8 @@ test('QwenWork doctor returns only a bounded CLI login verdict and never queries
     [{status:1,stderr:'private network unavailable'},'unverified'],
     [{status:1,error:Error('timeout'),stderr:'not logged in'},'unverified'],
     [{status:0,stdout:'{"data":{"userId":"private"}}'},'logged-in'],
+    [{status:0,stdout:'{"success":true,"status":"OK","data":{"userId":"private","is_logged_in":true}}'},'logged-in'],
+    [{status:0,stdout:'{"userId":"private"}',stderr:'Authentication failed'},'unverified'],
     [{status:0,stdout:'{"data":{"userId":"private","success":false}}'},'unverified'],
     [{status:0,stdout:'{"data":{"id":"private","error":"denied"}}'},'unverified'],
     [{status:0,stdout:'{"data":{"id":"private","code":401}}'},'unverified'],
@@ -154,6 +158,31 @@ test('QwenWork doctor returns only a bounded CLI login verdict and never queries
     assert.equal(report.dispatchSupported,false);
     assert(!JSON.stringify(report).includes('private'));
   }
+  const user={userId:'private'};
+  for(const flag of [{success:'false'},{status:'FAILED'},{status:'  UnAuthorized '},{status:null},
+    {isLoggedIn:'false'},{logged_in:false},{authenticated:'false'},{is_authenticated:0},
+    {success:1},{loggedIn:null},{is_login:false},{status:'unknown'},{code:401},{is_error:true}]){
+    for(const payload of [{...flag,...user},{...flag,data:user},{data:{...flag,...user}},
+      {data:{...user,account:{auth:flag}}},{...user,accounts:[flag]}]){
+      next={status:0,stdout:JSON.stringify(payload)};
+      assert.equal(run('doctor','qwenwork').cliAuth,'unverified');
+    }
+  }
+});
+
+test('AStudio requires an unambiguous, complete login status line',()=>{
+  assert.equal(astronAuth(1,'Not logged in\n'),'not-logged-in');
+  for(const line of ['Logged in using ChatGPT','Logged in with an API key']){
+    assert.equal(astronAuth(0,line),'logged-in');
+    assert.equal(astronAuth(1,line),'unverified');
+    for(const issue of ['Not logged in','authentication failed','expired','401 Unauthorized','error','warning']){
+      assert.equal(astronAuth(0,line+'\n'+issue),'unverified');
+      assert.equal(astronAuth(0,line+' '+issue),'unverified');
+      assert.equal(astronAuth(0,line+' - '+issue),'unverified');
+      assert.equal(astronAuth(1,issue+'\n'+line),'unverified');
+    }
+  }
+  assert.equal(astronAuth(0,'Logged in using unknown provider'),'unverified');
 });
 
 test('AStudio doctor filters helper output and distinguishes CLI login from desktop status',t=>{
@@ -166,8 +195,42 @@ test('AStudio doctor filters helper output and distinguishes CLI login from desk
   for(state of ['logged-in','not-logged-in','unverified','private']){
     const report=run('doctor','astudio');
     assert.equal(report.cliAuth,state==='private'?'unverified':state);
+    assert.equal(report.registeredCliAuth,'unverified');
+    assert.equal(report.deviceLoginSchema,'chatgptDeviceCode');
     assert.equal(report.auth,'unverified');
     assert.equal(report.dispatchSupported,false);
     assert(!JSON.stringify(report).includes('private'));
   }
+});
+
+test('a registered Acode profile cannot authorize desktop work or expose identity',t=>{
+  let registeredAuth;
+  const f=fixture(t,(_exe,args,opts)=>{
+    assert.equal(args[2],'doctor');
+    assert(opts.timeout>4*8000+5500&&opts.timeout<65000);
+    assert(!opts.env.CROSS_AGENT_OA_TOKEN);
+    assert.notEqual(opts.env.ACODE_HOME,f.home);
+    return {status:0,stdout:JSON.stringify({auth:'not-logged-in',registeredAuth,profile:'sensitive'})};
+  });
+  f.install('AStudio');
+  for (registeredAuth of ['logged-in','not-logged-in','sensitive',{id:'sensitive'}]){
+    const report=run('doctor','astudio');
+    assert.equal(report.cliAuth,'not-logged-in');
+    assert.equal(report.registeredCliAuth,typeof registeredAuth==='string'&&registeredAuth!=='sensitive'?registeredAuth:'unverified');
+    assert.equal(report.desktopLoginReuse,'unverified');
+    assert.equal(report.auth,'unverified');
+    assert.equal(report.dispatchSupported,false);
+    assert(!JSON.stringify(report).includes('sensitive'));
+  }
+});
+
+test('QwenWork command discovery reports explicit login verbs without attempting them',t=>{
+  const f=fixture(t,(_exe,args)=>({status:0,stdout:args[0]==='-NoProfile'?'verified':
+    args[0]==='--help'?'Commands:\n  tools   list\n  user    view\n  login   login\n  auth    status':'qwenwork 0.1.0-abc-client fixture'}));
+  f.install('QwenWorkCN/2.1.0-10000000');
+  const result=run('models','qwenwork');
+  assert.deepEqual(result.cliLoginCommands,['login','auth']);
+  assert(f.calls.reduce((n,c)=>n+c.opts.timeout,0)+8000<65000);
+  assert.equal(result.dispatchSupported,false);
+  assert.deepEqual(f.calls.slice(1).map(c=>c.args),[['--version'],['--help']]);
 });
