@@ -97,13 +97,15 @@ $ticks=$app.StartTime.ToUniversalTime().Ticks.ToString()
 if($app.Path -ne $env:CA_EXE -or $app.SessionId -ne $session -or !$app.Responding -or
    $app.StartTime.ToUniversalTime().Ticks - $client.CreationDate.ToUniversalTime().Ticks -notin 0..9){exit 1}
 if($env:CA_ACTION -eq 'query'){
-  @{pid=$app.Id; ticks=$ticks; visible=($app.MainWindowHandle -ne 0)} | ConvertTo-Json -Compress
+  @{pid=$app.Id; ticks=$ticks; visible=($app.MainWindowHandle -ne 0);
+    hwnd=$app.MainWindowHandle.ToInt64().ToString()} | ConvertTo-Json -Compress
   exit 0
 }
 if($app.Id -ne [int]$env:CA_PID -or $ticks -ne $env:CA_TICKS -or $app.HasExited -or
    (Test-Path -LiteralPath $env:CA_TICKET)){exit 1}
 if($env:CA_ACTION -eq 'close'){
-  if($app.MainWindowHandle -eq 0 -or !$app.CloseMainWindow()){exit 1}
+  if($app.MainWindowHandle -eq 0 -or $app.MainWindowHandle.ToInt64().ToString() -ne $env:CA_HWND -or
+     !$app.CloseMainWindow()){exit 1}
   $null=$app.WaitForExit(3000)
 }elseif($env:CA_ACTION -eq 'tray'){
   $app.Refresh()
@@ -119,24 +121,79 @@ def ordinary(action='query', expected=None):
     expected = expected or {}
     try:
         return json.loads(desktop(ORDINARY, CA_ACTION=action, CA_PID=str(expected.get('pid', 0)),
-                                  CA_TICKS=expected.get('ticks', ''), CA_TICKET=str(TICKET)))
+                                  CA_TICKS=expected.get('ticks', ''), CA_HWND=expected.get('hwnd', ''),
+                                  CA_TICKET=str(TICKET)))
     except (ValueError, subprocess.SubprocessError) as error:
         raise RuntimeError('Cannot verify one idle ordinary Raccoon client. Close it normally first.') from error
 
 
+def check_regular_windows(client, visible):
+    # MainWindowHandle alone may miss owned dialogs or a disabled owner.
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    windows = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_ssize_t)
+    def collect(hwnd, _):
+        handle = ctypes.c_void_p(hwnd)
+        pid = ctypes.c_ulong()
+        if (user.IsWindowVisible(handle) and user.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+                and pid.value == client['pid']):
+            windows.append(hwnd)
+        return True
+
+    if not user.EnumWindows(collect, 0):
+        raise RuntimeError('Cannot verify desktop windows')
+    expected = int(client['hwnd'])
+    if visible:
+        if windows != [expected] or not user.IsWindowEnabled(ctypes.c_void_p(expected)):
+            raise RuntimeError('Main window changed, disabled or another dialog is visible')
+    elif windows:
+        raise RuntimeError('Visible window or dialog prevents tray restart')
+
+
+def reveal_regular(client, stopping):
+    # In 1.3.7 an argument-free second instance restores the original main
+    # window. Never terminate a hidden PID merely because its image matches.
+    check_regular_windows(client, False)
+    if stopping.is_set() or os.path.lexists(TICKET):
+        raise RuntimeError('Restart withdrawn before tray restore')
+    secondary = launch()
+    try:
+        if secondary.wait(timeout=12) != 0:
+            raise RuntimeError('Tray activation failed')
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError('Unconfirmed second instance. No process was stopped.') from error
+    deadline = time.monotonic() + 10
+    while not stopping.is_set() and not os.path.lexists(TICKET):
+        current = ordinary()
+        if not current or (current['pid'], current['ticks']) != (client['pid'], client['ticks']):
+            raise RuntimeError('Original desktop changed during tray restore')
+        if current['visible']:
+            return current
+        if time.monotonic() >= deadline:
+            break
+        stopping.wait(.25)
+    raise RuntimeError('Original tray window did not become available')
+
+
 def stop_regular(client, stopping):
-    if not client['visible']:
-        raise RuntimeError('No visible ordinary main window to close safely.')
     if stopping.is_set() or os.path.lexists(TICKET) or not idle():
         raise RuntimeError('Client changed or busy before restart')
+    if not client['visible']:
+        client = reveal_regular(client, stopping)
+        print('Verified tray activation.', flush=True)
+        if stopping.is_set() or os.path.lexists(TICKET) or not idle():
+            raise RuntimeError('Client changed or became busy after tray restore')
+    check_regular_windows(client, True)
     ordinary('close', client)
     if running():
         time.sleep(1)
         if running():
             # An idle close can minimize the desktop to its tray. Never touch
             # a visible dialog, a replacement PID, or any other process.
-            if os.path.lexists(TICKET) or not idle():
+            if stopping.is_set() or os.path.lexists(TICKET) or not idle():
                 raise RuntimeError('Client changed or became busy during restart')
+            check_regular_windows(client, False)
             ordinary('tray', client)
     deadline = time.monotonic()+10
     while running():
@@ -405,8 +462,9 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if os.name != 'nt' or not sys.flags.isolated or not sys.dont_write_bytecode:
         parser.error('Use python -I -B on Windows')
-    if not 60 <= args.seconds <= 900:
-        parser.error('Duration must be 60-900 seconds')
+    maximum = 14400 if args.approved_auto_restart else 900
+    if not 60 <= args.seconds <= maximum:
+        parser.error(f'Duration must be 60-{maximum} seconds')
     kernel = ctypes.WinDLL('kernel32', use_last_error=True)
     try:
         if args.finish:

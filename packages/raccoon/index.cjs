@@ -118,7 +118,7 @@ function checkContinuation(q,prior){
      prior.runtimeSettingsCheck==='mismatch')
     throw Error('Stale, busy or inconsistent Raccoon session. Check the latest native turn.');
 }
-module.exports={run,checkContinuation,runNative:(args,text)=>require('./raccoon-native.cjs').run(args,text)};
+module.exports={run,checkContinuation,runSession:(...args)=>require('./raccoon-native.cjs').runSession(...args),runNative:(args,text)=>require('./raccoon-native.cjs').run(args,text)};
 if(require.main===module){
   const [action,flag]=process.argv.slice(2);
   try{

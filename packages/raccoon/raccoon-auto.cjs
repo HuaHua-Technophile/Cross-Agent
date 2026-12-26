@@ -5,11 +5,23 @@ const { createInterface } = require('node:readline');
 const fs = require('node:fs');
 const ticket = path.join(require('node:os').tmpdir(), 'ca-raccoon-window.json');
 
-async function automaticWindow(dispatch, launch = spawn) {
+function duration(value = '7200') {
+  if (!/^[1-9][0-9]{1,4}$/.test(String(value)) || Number(value) < 60 || Number(value) > 14400)
+    throw Error('Monitoring budget must be 60-14400 seconds');
+  return Number(value);
+}
+async function automaticWindow(dispatch, launch = spawn, seconds) {
   if (fs.existsSync(ticket)) throw Error('Another temporary window exists. No restart attempted.');
   const child = launch(
     'python',
-    ['-I', '-B', path.join(__dirname, 'native-window.py'), '--approved-auto-restart', '--seconds', '600'],
+    [
+      '-I',
+      '-B',
+      path.join(__dirname, 'native-window.py'),
+      '--approved-auto-restart',
+      '--seconds',
+      String(duration(seconds)),
+    ],
     {
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -17,6 +29,7 @@ async function automaticWindow(dispatch, launch = spawn) {
     },
   );
   let restored = false,
+    trayActivated = false,
     ready = false,
     issue = '';
   child.stdin.on('error', () => {});
@@ -33,6 +46,10 @@ async function automaticWindow(dispatch, launch = spawn) {
   });
   const start = new Promise((resolve) => {
     createInterface({ input: child.stdout }).on('line', (line) => {
+      if (line === 'Verified tray activation.') {
+        trayActivated = true;
+        console.error(JSON.stringify({ event: 'tray-activated' }));
+      }
       if (line === 'Temporary window ready.') {
         ready = true;
         resolve(true);
@@ -61,6 +78,6 @@ async function automaticWindow(dispatch, launch = spawn) {
       );
   }
   if (failure) throw failure;
-  return { ...receipt, regularRestored: true };
+  return { ...receipt, regularRestored: true, trayActivated, monitorSeconds: duration(seconds) };
 }
-module.exports = { automaticWindow };
+module.exports = { automaticWindow, duration };

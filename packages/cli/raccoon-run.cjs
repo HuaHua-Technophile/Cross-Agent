@@ -8,6 +8,9 @@ const uuid = (x) => typeof x === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a
 const valid = (x) => typeof x === 'string' && x.trim() && !x.includes('\0');
 function parse(args) {
   const options = {
+    batch: { type: 'boolean' },
+    session: { type: 'boolean' },
+    'monitor-seconds': { type: 'string' },
     'context-window': { type: 'string' },
     'approved-auto-restart': { type: 'boolean' },
     live: { type: 'boolean' },
@@ -37,6 +40,24 @@ function parse(args) {
     (!valid(values.title) || values.title.length > 64 || /^[-]|[\x00-\x1f]/.test(values.title))
   )
     throw Error('Invalid title');
+  if (
+    (values.batch || values.session || values['monitor-seconds'] !== undefined) &&
+    !values['approved-auto-restart']
+  )
+    throw Error('Native window approval required');
+  if (
+    (values.batch || values.session) &&
+    ['title', 'resume', 'after', 'request-id'].some((k) => values[k] !== undefined)
+  )
+    throw Error('Each task needs its own identity in batch/session mode');
+  if (values.batch && values.session) throw Error('Choose a batch or session');
+  if (
+    values['monitor-seconds'] !== undefined &&
+    (!/^[1-9][0-9]{1,4}$/.test(values['monitor-seconds']) ||
+      Number(values['monitor-seconds']) < 60 ||
+      Number(values['monitor-seconds']) > 14400)
+  )
+    throw Error('Invalid monitoring budget');
   if (values['approved-auto-restart']) {
     if (
       !values.project ||
@@ -115,6 +136,50 @@ async function run(argv, text, execute, emit) {
 async function runNative(argv, text, native, emit) {
   const args = parse(argv);
   const task = text.replace(/^\uFEFF/, '').replace(/(?:\r?\n)+$/, '');
+  if (args.session) throw Error('Session mode requires a JSON lines stream');
+  if (args.batch) {
+    if (!args['approved-auto-restart'] || task.length > 500000) throw Error('Invalid native batch');
+    let items;
+    try {
+      items = JSON.parse(task);
+    } catch {
+      throw Error('Expected a JSON array');
+    }
+    if (!Array.isArray(items) || !items.length || items.length > 20)
+      throw Error('Invalid native batch length');
+    const receipt = await native(args, task);
+    if (
+      receipt?.regularRestored !== true ||
+      receipt.nativeDesktopOwned !== true ||
+      receipt.executionSource !== 'desktop' ||
+      typeof receipt.clientStarted !== 'string' ||
+      !Number.isFinite(Date.parse(receipt.clientStarted)) ||
+      new Date(receipt.clientStarted).toISOString() !== receipt.clientStarted ||
+      !Number.isInteger(receipt.clientPid) ||
+      receipt.clientPid <= 0 ||
+      receipt.results?.length !== items.length ||
+      ['requestId', 'desktopId', 'runId'].some(
+        (k) => new Set(receipt.results.map((x) => x[k])).size !== items.length,
+      ) ||
+      receipt.results.some(
+        (r, i) =>
+          r.clientPid !== receipt.clientPid ||
+          r.clientStarted !== receipt.clientStarted ||
+          r.requestId !== items[i].requestId ||
+          !uuid(r.requestId) ||
+          !uuid(r.runId) ||
+          !uuid(r.desktopId) ||
+          r.sessionId !== r.desktopId ||
+          r.executionSource !== 'desktop' ||
+          r.modelCheck !== 'verified' ||
+          r.runtimeSettingsCheck === 'mismatch' ||
+          !r.nativeDesktopOwned ||
+          !valid(r.answer),
+      )
+    )
+      throw Error('Unconfirmed native batch. Inspect original turns.');
+    return receipt;
+  }
   if (!args['approved-auto-restart'] || !valid(task) || task.length > 12000)
     throw Error('Native approval and nonempty task required');
   args['request-id'] ??= randomUUID();

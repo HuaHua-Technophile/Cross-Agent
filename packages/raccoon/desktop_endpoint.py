@@ -60,5 +60,9 @@ def verify_loopback(port, pid, expected):
         size = ctypes.c_ulong(len(image))
         if not kernel.QueryFullProcessImageNameW(handle, 0, image, ctypes.byref(size)) or Path(image.value) != Path(expected):
             raise RuntimeError('Unexpected desktop process')
+        times = [ctypes.c_ulonglong() for _ in range(4)]
+        if not kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+            raise RuntimeError('Cannot verify desktop process lifetime')
+        return times[0].value
     finally:
         kernel.CloseHandle(handle)

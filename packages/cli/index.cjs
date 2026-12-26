@@ -146,13 +146,15 @@ async function wizard(agent){
 }
 function main(argv){
   const [action,agent,flag]=argv;
-  if(!action||action==='--help')return console.log('cross-agent run raccoon --live (--project NAME | --cwd DIR) [--stream-text | --approved-auto-restart] (UTF-8 stdin)\ncross-agent discover | guide | progress raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao | send doubao --cli-only --live\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH]\ncross-agent openagents check|listen|workspace|consumer|group');
+  if(!action||action==='--help')return console.log('cross-agent run raccoon --live (--project NAME | --cwd DIR) [--stream-text | --approved-auto-restart [--monitor-seconds N] [--batch | --session]] (UTF-8 stdin)\ncross-agent discover | guide | progress raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao | send doubao --cli-only --live\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH]\ncross-agent openagents check|listen|workspace|consumer|group');
   const print=value=>console.log(JSON.stringify(value));
   if(action==='run'&&agent==='raccoon'){
     const pc=require('./raccoon-run.cjs');
     const args=argv.slice(2);
     const opts=pc.parse(args);
     if(process.stdin.isTTY)throw Error('Pipe the task as UTF-8 text to stdin');
+    if(opts.session)return load('raccoon').runSession(opts,process.stdin,row=>print({event:'result',...row}))
+      .then(print).catch(error=>{console.error(error.message);process.exitCode=1});
     const text=fs.readFileSync(0,'utf8');
     const emit=event=>console.error(JSON.stringify(event));
     return (opts['approved-auto-restart']?pc.runNative(args,text,load('raccoon').runNative,emit):pc.run(args,text,execute,emit))

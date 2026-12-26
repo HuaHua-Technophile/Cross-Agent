@@ -10,9 +10,28 @@ For a task that needs visible progress inside Raccoon, a host with explicit perm
 
 Use a registered code project and retain the request ID reported on stderr. The command verifies compatibility and the signed desktop, checks for active work, opens a temporary desktop instance, selects the conversation and uses its existing send method. It tracks the selected turn, tool stages and generated character count. It waits for a saved reply, closes the listener and restores ordinary startup. The receipt has `nativeDesktopOwned=true` and `regularRestored=true` after successful restoration. Raw tool parameters are excluded. Use the same project and original request ID with `--resume DESKTOP_ID --after RUN_ID` for a follow-up. A new request ID starts a different conversation.
 
-This opt-in route is experimental and version-specific. It can close the idle main window and terminate its verified tray process. Save drafts before authorizing it. Other local processes could access the signed-in client while the listener is open. A busy, ambiguous or already hidden client blocks automatic switching. Leave the target conversation selected during execution. Monitoring is limited to ten minutes. The watchdog waits for active work to settle before closing even if monitoring expires. Missing confirmation does not authorize resubmission. There is no automatic ACP fallback.
+Save drafts before allowing a restart. Raccoon 1.3.7 can be started from an idle tray instance. Cross-Agent uses the signed client's ordinary startup to bring the existing main window back, verifies the original PID, process creation time and responsive window, then checks for active work again. A changed process, a modal dialog or an ambiguous client blocks the switch. A normal close may minimize the app again. Only a reverified idle tray process is eligible for termination. Leave the selected conversation and its input alone during execution. A disk check cannot detect every unsaved edit.
 
-The native desktop selects its own context window. If the stored preference differs, no prompt is sent and an empty conversation may remain. Supply an approved per-run override such as `--context-window 512000` only when it matches the native model. Saved preferences are unchanged.
+Other local processes may be able to control this signed-in desktop while its temporary loopback listener is open. Use a trusted computer. The automatic monitoring budget defaults to 7,200 seconds, adjustable with `--monitor-seconds 60..14400`. The entire batch or session shares the budget, starting at temporary launch. Progress events include elapsed time, PID, process start time and correlation status. Quiet tools generate periodic observations about every 15 seconds. Expiration ends monitoring. It does not prove cancellation. The watchdog waits for safe closure and the port can remain open until work settles. Check the original turn before any further action. There is no automatic ACP fallback.
+
+### Reuse one native process
+
+For independent tasks on one registered project, use one of these options with `cross-agent run raccoon --live --approved-auto-restart --project Example`. A separate invocation starts a separate lifecycle.
+
+- `--batch` reads one JSON array from UTF-8 stdin. Preflight validates all items before starting the desktop. Standard output contains the ordered results after normal startup is restored.
+- `--session` reads one JSON object per line from a host process. End each line with a newline. The first valid item starts the desktop. Read the JSON line with `event=result` before deciding what to send next. Closing stdin, 60 seconds of idle input, a near-expired budget or reaching 20 tasks ends intake. Wait for `event=session-closed` and `regularRestored=true` before handing over. An item result alone does not imply restoration.
+
+Each item has exactly `requestId` (a unique lowercase UUIDv4), `title` and `task`. Keep the IDs for recovery. Both modes support up to 20 tasks. Each task opens a fresh conversation. A changed selection, pending input, invalid request or failed verification stops the sequence. Never replay the batch after an uncertain result. For continuation of existing history, use the single-turn resume path instead.
+
+```powershell
+$items = @(
+  @{ requestId = [guid]::NewGuid().ToString(); title = 'Sum'; task = 'Calculate 36 + 8.' }
+  @{ requestId = [guid]::NewGuid().ToString(); title = 'Product'; task = 'Calculate 36 * 8.' }
+)
+$items | ConvertTo-Json -Compress | cross-agent run raccoon --live --project Example --approved-auto-restart --batch
+```
+
+The native desktop selects its own context window. If the stored preference differs, no prompt is sent and an empty conversation may remain. Supply an approved per-run override using `--context-window TOKENS` only when it matches the native model. Saved preferences are unchanged.
 
 ## Automatic PC dispatch with live progress
 

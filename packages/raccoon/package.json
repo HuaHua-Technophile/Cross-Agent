@@ -37,6 +37,7 @@
     "raccoon-history.cjs",
     "raccoon-native.cjs",
     "raccoon-auto.cjs",
+    "raccoon-batch.cjs",
     "raccoon-inbox.cjs",
     "raccoon-idle.cjs",
     "native-window.py",
