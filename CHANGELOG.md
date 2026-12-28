@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- Add opt-in CodeArts terminal dispatch and Doubao desktop viewing for CLI replies.
+- Improve Raccoon monitoring, Windows sandbox checks and office CLI login detection.
+- Validate workspace events, MCP requests and task receipts more strictly.
+- Include seven standalone product packages and the optional OpenAgents connector alongside the CLI in GitHub Releases. npm distribution covers the CLI, Raccoon and WorkBuddy.
+
 ## 0.3.0
 
 - Add local discovery for eight harnesses, CLI and MCP wake-up, and a packaged host guide.

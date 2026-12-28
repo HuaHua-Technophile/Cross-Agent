@@ -179,7 +179,7 @@ function query(exe,dir,mcp) {
       if (code===0&&phase===3) resolve(reply);
       else reject(Error('Unconfirmed capability'));
     });
-    send('initialize',1,{...(mcp?{protocolVersion:protocol}:{}),capabilities:{},clientInfo:{name:'cross-agent',version:'0.3.0'}});
+    send('initialize',1,{...(mcp?{protocolVersion:protocol}:{}),capabilities:{},clientInfo:{name:'cross-agent',version:require('./package.json').version}});
   });
 }
 

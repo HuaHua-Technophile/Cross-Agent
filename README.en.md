@@ -25,10 +25,10 @@ A host agent discovers installed Windows harnesses, checks the selected adapter 
 
 ## 📦 Installation
 
-Branch builds also provide standalone packages for seven products and the OpenAgents connector. Check the release manifest before installing. Install the verified CLI tarball from GitHub Releases in a dedicated tool directory. It includes both native adapters and uses no install hooks. Node.js 24.13+ is required. WorkBuddy also needs Python 3.11+ and PowerShell 7.
+Releases and branch builds also provide standalone packages for seven products and the OpenAgents connector. Check the release manifest before installing. Install the verified CLI tarball from GitHub Releases in a dedicated tool directory. It includes both native adapters and uses no install hooks. Node.js 24.13+ is required. WorkBuddy also needs Python 3.11+ and PowerShell 7.
 
 ```powershell
-pnpm add --ignore-scripts ./cross-agent-cli-0.3.0.tgz
+pnpm add --ignore-scripts ./cross-agent-cli-0.3.1.tgz
 pnpm exec cross-agent guide
 pnpm exec cross-agent discover
 ```
