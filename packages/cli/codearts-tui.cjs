@@ -3,16 +3,9 @@
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const product=require('./coding-agents.cjs');
 const pattern=/^huaweicloud-maas\/deepseek-v4\.1-flash-(1017|1214)$/;
-const {uuid,directory,guardDirectory,reserve}=require('./dispatch.cjs');
+const {uuid,directory,guardDirectory,reserve,cliEnvironment}=require('./dispatch.cjs');
 const valid=v=>typeof v==='string'&&v.trim()&&!/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(v);
-const env=()=>{
-  const result={};
-  for(const k of ['SystemRoot','WINDIR','ProgramFiles','ProgramData','TEMP','TMP','LOCALAPPDATA','APPDATA',
-    'HOMEDRIVE','HOMEPATH','USERPROFILE','COMPUTERNAME','USERDOMAIN','USERNAME','SystemDrive','ComSpec','PATHEXT'])
-    if(process.env[k])result[k]=process.env[k];
-  result.PATH=process.env.PATH;
-  return result;
-};
+const env=()=>({...cliEnvironment('ProgramData'),PATH:process.env.PATH});
 function run(action,q={},live=false){
   const send=action==='send',probe=action==='probe';
   const keys=send?['model','requestId','cwd','task']:probe?['model','cwd']:['cwd'];

@@ -3,7 +3,7 @@
 // An agent can only continue a turn that this process just published and verified.
 const {randomUUID,createHash}=require('node:crypto');
 const fs=require('node:fs'),path=require('node:path');
-const names=['workbuddy','raccoon','codex'];
+const names=Object.freeze(['workbuddy','raccoon','codex']);
 const {isId,isThread}=require('./workspace.cjs');
 const digest=(...values)=>createHash('sha256').update(JSON.stringify(values)).digest('hex');
 const clean=e=>e?.type==='workspace.message.posted' && isId(e.id) &&
@@ -32,11 +32,11 @@ function admit(e,owner){
 }
 
 function decode(answer,allowed){
-  if(typeof answer!=='string'||!answer.trim()||answer.length>4000)throw Error('Invalid answer');
-  const suffix=answer.trim().match(/(?:^|\n)\s*NEXT\s*[:：]\s*(workbuddy|raccoon|codex|STOP)\s*$/i);
+  if(typeof answer!=='string'||answer.length>4000||!answer.trim())throw Error('Invalid answer');
+  const suffix=answer.match(/(?:^|\n)\s*NEXT\s*[:：]\s*(workbuddy|raccoon|codex|STOP)\s*$/i);
   const next=suffix?.[1].toLowerCase();
   // Only the validated routing header can mention a member.
-  const body=answer.trim().slice(0,suffix?suffix.index:undefined).trim().replaceAll('@','＠');
+  const body=answer.slice(0,suffix?.index).trim().replaceAll('@','＠');
   if(!body)throw Error('Empty answer');
   return {body,next:allowed.includes(next)?next:null};
 }
@@ -191,4 +191,4 @@ function createRoom({owner,workspaceId,root,reservationRoot=root,requestFor,clie
   }
   return {accept,register,pulse,idle:()=>tail,depth:()=>depth,stop:()=>{closed=true;},members:()=>Object.keys(sessions)};
 }
-module.exports={admit,decode,createRoom};
+module.exports={admit,decode,createRoom,products:names};

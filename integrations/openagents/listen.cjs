@@ -1,5 +1,5 @@
 'use strict';
-const {createRoom}=require('./native-room.cjs');
+const {createRoom,products}=require('./native-room.cjs');
 const {setTimeout:delay}=require('node:timers/promises');
 
 // Each host owns one dedicated local workspace. Never consume the backlog at startup.
@@ -8,7 +8,6 @@ async function listen(options){
   const {get,workspaceId,signal,ready,check,progress}=options;
   const room=createRoom(options);
   const feed='events?network='+encodeURIComponent(workspaceId)+'&type=workspace.';
-  const products=['workbuddy','raccoon','codex'];
   const online=await Promise.allSettled(products.map(n=>check(n)));
   for(let i=0;i<products.length;i++){
     if(signal.aborted)return;

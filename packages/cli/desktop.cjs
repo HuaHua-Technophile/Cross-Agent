@@ -8,8 +8,7 @@ const {statSync,realpathSync}=require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 
-const {uuid,text}=require('./dispatch.cjs');
-const turn = (name,id) => name === 'workbuddy' ? text(id) && /^[a-f0-9]{32}$/.test(id) : uuid(id);
+const {uuid,text,turn}=require('./dispatch.cjs');
 const supported = name => name === 'workbuddy' || name === 'raccoon';
 const sameDirectory = (a,b) => text(a) && path.isAbsolute(a) && !path.relative(a,b);
 function requireState(ok, message) {

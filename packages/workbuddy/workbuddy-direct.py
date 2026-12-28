@@ -1,5 +1,6 @@
-"""WorkBuddy 5.13.2 native workspace route with opt-in temporary lifecycle."""
+"""WorkBuddy 5.13.2 native workspace route."""
 import argparse
+from contextlib import closing
 import hashlib
 import importlib.util
 import json
@@ -17,8 +18,7 @@ spec.loader.exec_module(wb)
 
 
 def identity(sid,new=False,project=None,model=None):
-    c=wb.connect()
-    try:
+    with closing(wb.connect()) as c:
         c.execute('begin')
         user=wb.owner(c)
         t=wb.resolve_target(c,user,project)
@@ -34,7 +34,6 @@ def identity(sid,new=False,project=None,model=None):
             c.execute('select 1 from automation_runs where thread_id=?',(sid,)).fetchone()):
             raise RuntimeError('Native direct session, workspace, model or permission mismatch')
         return wid
-    finally:c.close()
 
 
 def checkpoint(sid,after,project=None):
@@ -95,10 +94,8 @@ def initial_preferences():
 
 
 def preflight(args,task):
-    model=getattr(args,'model',None)
-    if not model or not args.allow_model or args.live!='workbuddy':
+    if not getattr(args,'model',None) or not args.allow_model or args.live!='workbuddy':
         raise ValueError('Confirm the selected WorkBuddy model')
-    args.model=model
     if not task.strip() or len(task)>12000 or '\0' in task or '<user_query>' in task or '</user_query>' in task:
         raise ValueError('Invalid task')
     sid=str(args.desktop_id)
@@ -131,8 +128,7 @@ def dispatch(args,task):
     def call(op):
         packet=dict(sid=sid,spaceId=space,model=args.model,thinking=getattr(args,"thinking",None),contextWindow=getattr(args,"context_window",None),cwd=args.cwd,
                     op=op,requestId=request,title=args.title,task=task if op=='send' else None)
-        helper='workbuddy-extension-client.cjs'
-        result=subprocess.run(['node',str(wb.ROOT/helper)],cwd=wb.ROOT,
+        result=subprocess.run(['node',str(wb.ROOT/'workbuddy-extension-client.cjs')],cwd=wb.ROOT,
                               input=json.dumps(packet),capture_output=True,text=True,encoding='utf8',timeout=30)
         if result.returncode:
             raise RuntimeError(f'No acknowledgment for {op}')
@@ -154,7 +150,7 @@ def dispatch(args,task):
     if identity(sid,project=args.cwd,model=args.model)!=space:raise RuntimeError('Workspace changed')
     if ordinary_process()!=original:raise RuntimeError('Desktop changed before send')
     checkpoint(sid,after,args.cwd)
-    with wb.connect() as db:
+    with closing(wb.connect()) as db:
         config=db.execute('select model,thought_level,context_window from sessions where id=?',(sid,)).fetchone()
         if (not config or config['model']!=args.model or
             (args.thinking is not None and config['thought_level']!=args.thinking) or

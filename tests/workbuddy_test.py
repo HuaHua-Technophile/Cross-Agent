@@ -1,6 +1,5 @@
-import importlib.util
-import io
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import sqlite3
@@ -46,6 +45,13 @@ class HandoffTests(unittest.TestCase):
         self.add_turn('c'*32)
         with self.assertRaises(RuntimeError):self.read(prior['runId'])
         with self.assertRaises(RuntimeError):self.read('f'*32)
+
+    def test_latest_input(self):
+        self.add_turn('b'*32)
+        self.events[-4]['content'][0]['text']='<user_query>new\r\nquery</user_query>'
+        turn=self.read()
+        self.assertEqual(turn['turns'],2)
+        self.assertEqual(turn['inputSha256'],hashlib.sha256(b'new\nquery').hexdigest())
 
     def test_incomplete_or_cancelled(self):
         self.events[-1]['stopReason']='cancelled'

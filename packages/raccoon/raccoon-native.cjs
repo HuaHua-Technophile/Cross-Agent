@@ -6,6 +6,8 @@ const fs = require('node:fs'),
   os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
+const { incoming, parseBatch, sequence } = require('./raccoon-batch.cjs');
+const { duration, automaticWindow } = require('./raccoon-auto.cjs');
 const ticket = path.join(os.tmpdir(), 'ca-raccoon-window.json');
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 function check(ok, message) {
@@ -26,7 +28,6 @@ function endpoint() {
   let started;
   function verify() {
     valid();
-    check(Number.isInteger(pid) && Number.isInteger(port), 'Invalid endpoint');
     const actual = execFileSync(
       'python',
       [
@@ -547,7 +548,7 @@ function pin(scope, current) {
   );
   return scope.value;
 }
-async function prepare(args, text, scope = {}) {
+async function prepare(args, text, scope) {
   const id = args.resume,
     after = args.after,
     creationRequestId = args['request-id'];
@@ -775,8 +776,8 @@ async function prepare(args, text, scope = {}) {
   };
 }
 async function run(args, text) {
-  const seconds = require('./raccoon-auto.cjs').duration(args['monitor-seconds']);
-  const steps = args.batch ? require('./raccoon-batch.cjs').parseBatch(args, text) : [{ args, text }];
+  const seconds = duration(args['monitor-seconds']);
+  const steps = args.batch ? parseBatch(args, text) : [{ args, text }];
   const operations = [],
     scope = {};
   for (const entry of steps) operations.push(await prepare(entry.args, entry.text, scope));
@@ -784,22 +785,18 @@ async function run(args, text) {
     const connection = await connect();
     try {
       if (!args.batch) return await operations[0](connection);
-      return await require('./raccoon-batch.cjs').sequence(operations, connection);
+      return await sequence(operations, connection);
     } finally {
       connection.close();
     }
   };
-  return args['approved-auto-restart']
-    ? require('./raccoon-auto.cjs').automaticWindow(dispatch, undefined, seconds)
-    : dispatch();
+  return args['approved-auto-restart'] ? automaticWindow(dispatch, undefined, seconds) : dispatch();
 }
 async function runSession(args, input, onItem) {
   check(
     args.session && args.live && args['approved-auto-restart'] && !args.batch,
     'Native session approval required',
   );
-  const { incoming, sequence } = require('./raccoon-batch.cjs');
-  const { duration, automaticWindow } = require('./raccoon-auto.cjs');
   const seconds = duration(args['monitor-seconds']);
   const scope = {},
     control = {};

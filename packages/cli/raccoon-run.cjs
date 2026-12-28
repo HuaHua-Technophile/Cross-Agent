@@ -5,6 +5,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { parseArgs } = require('node:util');
 const {uuid,text:valid}=require('./dispatch.cjs');
+const taskText = text => text.replace(/^\uFEFF/, '').replace(/(?:\r?\n)+$/, '');
 function parse(args) {
   const options = {
     batch: { type: 'boolean' },
@@ -73,7 +74,7 @@ function parse(args) {
 async function run(argv, text, execute, emit) {
   const a = parse(argv);
   if (a['approved-auto-restart']) throw Error('Do not fall back to ACP');
-  const task = text.replace(/^\uFEFF/, '').replace(/(?:\r?\n)+$/, '');
+  const task = taskText(text);
   if (!valid(task) || task.length > 12000)
     throw Error('Require a UTF-8 task on stdin, at most 12000 characters');
   const requestId = (a['request-id'] ?? randomUUID()).toLowerCase();
@@ -132,12 +133,17 @@ async function run(argv, text, execute, emit) {
     throw Error('Unconfirmed receipt. Inspect the original request. Do not resubmit.');
   return { ...row, handoffReady: row.closeAcknowledged === true && row.writerProbe === 'readable' };
 }
+function nativeResult(row, requestId) {
+  return row?.requestId === requestId && uuid(row.runId) && uuid(row.desktopId) &&
+    row.sessionId === row.desktopId && row.executionSource === 'desktop' &&
+    row.nativeDesktopOwned === true && valid(row.answer);
+}
 async function runNative(argv, text, native, emit) {
   const args = parse(argv);
-  const task = text.replace(/^\uFEFF/, '').replace(/(?:\r?\n)+$/, '');
+  const task = taskText(text);
   if (args.session) throw Error('Session mode requires a JSON lines stream');
   if (args.batch) {
-    if (!args['approved-auto-restart'] || task.length > 500000) throw Error('Invalid native batch');
+    if (task.length > 500000) throw Error('Invalid native batch');
     let items;
     try {
       items = JSON.parse(task);
@@ -164,16 +170,10 @@ async function runNative(argv, text, native, emit) {
         (r, i) =>
           r.clientPid !== receipt.clientPid ||
           r.clientStarted !== receipt.clientStarted ||
-          r.requestId !== items[i].requestId ||
           !uuid(r.requestId) ||
-          !uuid(r.runId) ||
-          !uuid(r.desktopId) ||
-          r.sessionId !== r.desktopId ||
-          r.executionSource !== 'desktop' ||
+          !nativeResult(r, items[i].requestId) ||
           r.modelCheck !== 'verified' ||
-          r.runtimeSettingsCheck === 'mismatch' ||
-          !r.nativeDesktopOwned ||
-          !valid(r.answer),
+          r.runtimeSettingsCheck === 'mismatch',
       )
     )
       throw Error('Unconfirmed native batch. Inspect original turns.');
@@ -186,14 +186,8 @@ async function runNative(argv, text, native, emit) {
   emit({ event: 'request', requestId: args['request-id'], executionSource: 'desktop' });
   const row = await native(args, task);
   if (
-    row?.requestId !== args['request-id'] ||
-    row.nativeDesktopOwned !== true ||
-    row.executionSource !== 'desktop' ||
+    !nativeResult(row, args['request-id']) ||
     row.regularRestored !== true ||
-    !uuid(row.runId) ||
-    !uuid(row.desktopId) ||
-    row.sessionId !== row.desktopId ||
-    !valid(row.answer) ||
     (args.resume && (row.sessionId !== args.resume || row.runId === args.after))
   )
     throw Error('Desktop result unconfirmed. Inspect the original turn. Do not resubmit.');

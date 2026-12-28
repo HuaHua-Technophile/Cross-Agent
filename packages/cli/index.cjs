@@ -18,7 +18,7 @@ function load(name){
   return require(discovery.componentPath(name));
 }
 const discovery=require('./discovery.cjs');
-const {uuid}=require('./dispatch.cjs');
+const {uuid,text,turn}=require('./dispatch.cjs');
 function wake(agent){
   if(!products.includes(agent))throw Error('Unsupported wake target');
   const r=require('node:child_process').spawnSync(process.execPath,[path.join(__dirname,'desktop.cjs'),agent],
@@ -44,7 +44,7 @@ function integration(command,args){
 function execute(action,name,q={},live=false,events){
   if(other.includes(name)&&['doctor','models'].includes(action))return connector(action,name,q);
   if(!['doctor','models','configure','forget','resolve','send','last','progress'].includes(action))throw Error('Unknown action');
-  if(!q||typeof q!=='object'||Array.isArray(q)||Object.entries(q).some(([k,v])=>!fields.includes(k)||(['remember','confirmed'].includes(k)?typeof v!=='boolean':k==='contextWindow'?(!Number.isSafeInteger(v)||v<1):typeof v!=='string'||!v.trim()||v.includes('\0'))))
+  if(!q||typeof q!=='object'||Array.isArray(q)||Object.entries(q).some(([k,v])=>!fields.includes(k)||(['remember','confirmed'].includes(k)?typeof v!=='boolean':k==='contextWindow'?(!Number.isSafeInteger(v)||v<1):!text(v))))
     throw Error('Invalid task fields');
   if(action!=='configure'&&Object.hasOwn(q,'confirmed'))throw Error('Use a separate configure action');
   if(action==='send'&&(!live||!q.task||q.task.length>12000||!q.requestId||!!q.after!==!!q.sessionId||
@@ -56,8 +56,7 @@ function execute(action,name,q={},live=false,events){
     if(!uuid(q.requestId)||
        (q.cwd!==undefined)===(q.project!==undefined)||q.cwd!==undefined&&(!path.isAbsolute(q.cwd)||!fs.statSync(q.cwd).isDirectory()))
       throw Error('Require a UUID requestId and one absolute directory or project.');
-    if(q.project?.startsWith('-')||q.sessionId&&(!uuid(q.sessionId)||
-      !(name==='workbuddy'?/^[0-9a-f]{32}$/.test(q.after):uuid(q.after))))throw Error('Invalid project or native turn.');
+    if(q.project?.startsWith('-')||q.sessionId&&(!uuid(q.sessionId)||!turn(name,q.after)))throw Error('Invalid project or native turn.');
     // A cold launch can take tens of seconds. Pin the directory through wake
     // rather than trusting that its spelling still designates the same project.
     const before=q.cwd&&fs.statSync(q.cwd,{bigint:true});
@@ -251,7 +250,7 @@ async function main(argv){
     });
     createInterface({input:process.stdin}).on('line',line=>{
       try{
-        const result=handle(JSON.parse(line));if(result)console.log(JSON.stringify(result));
+        const result=handle(JSON.parse(line));if(result)print(result);
       }
       catch{console.log(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Invalid JSON'}}))}
     });
@@ -260,7 +259,7 @@ async function main(argv){
   if(argv.length>3||flag&&flag!=='--live')throw Error('Unexpected arguments');
   if(action==='configure'&&process.stdin.isTTY)return wizard(agent);
   const data=['configure','resolve','send','last','progress'].includes(action)?input():{};
-  console.log(JSON.stringify(execute(action,agent,data,flag==='--live')));
+  print(execute(action,agent,data,flag==='--live'));
 }
 function fail(e){console.error(e.message);process.exitCode=1}
 if(require.main===module)try{

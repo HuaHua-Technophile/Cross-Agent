@@ -239,7 +239,7 @@ function continuationSeed(repo,s) {
   return seed;
 }
 function beginTurn(info, turn, file=database) {
-  const {id,sid}=info;
+  const {id}=info;
   const {db,repo}=connect(file,false);
   try {
     return repo.transaction(()=>{

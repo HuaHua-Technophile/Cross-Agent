@@ -2,10 +2,7 @@
 // Use signed, version-checked local CLIs only. No desktop history writes or account setup.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=require('node:child_process');
 function environment(){
-  const env={};
-  for(const key of ['SystemRoot','WINDIR','ProgramFiles','ProgramData','USERPROFILE','TEMP','TMP','HOMEDRIVE',
-    'HOMEPATH','USERNAME','USERDOMAIN','LOCALAPPDATA','APPDATA','PATHEXT','ComSpec','PROCESSOR_ARCHITECTURE',
-    'COMPUTERNAME','SESSIONNAME','PUBLIC','SystemDrive'])if(process.env[key])env[key]=process.env[key];
+  const env=cliEnvironment('ProgramData','PROCESSOR_ARCHITECTURE','SESSIONNAME','PUBLIC');
   const system=path.join(env.SystemRoot,'System32');
   env.PATH=[system,path.join(system,'WindowsPowerShell','v1.0'),env.SystemRoot,path.dirname(process.execPath)].join(';');
   env.PSModulePath=path.join(system,'WindowsPowerShell','v1.0','Modules');
@@ -17,7 +14,7 @@ const products={
   codearts:{parts:['.codeartsdoer','installers','bin','codearts.exe'],
     publisher:'Huawei Technologies Co., Ltd.',version:'26.12.7',versionLine:/^(\d+\.\d+\.\d+)$/}
 };
-const {uuid,text:valid,directory,guardDirectory,reserve}=require('./dispatch.cjs');
+const {uuid,text:valid,directory,guardDirectory,reserve,cliEnvironment}=require('./dispatch.cjs');
 const token=x=>typeof x==='string'&&/^[a-z0-9][a-z0-9._-]{0,127}$/i.test(x)&&!/^auto$/i.test(x);
 const evidence=(agent)=>({agent,route:'cli-only',source:'official-cli',desktopVerified:false,nativeDesktopOwned:false});
 function invoke(exe,args,cwd,input='',timeout=30000){

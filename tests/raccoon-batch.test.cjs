@@ -133,6 +133,7 @@ test('the batch CLI rejects uncertain shutdown, missing answers and mixed proces
     { clientPid: conn.pid + 1 },
     { results: [{ ...first, answer: ' ' }] },
     { results: [{ ...first, nativeDesktopOwned: false }] },
+    { results: [{ ...first, nativeDesktopOwned: 'false' }] },
     { results: [first, receipt()] },
     { results: [receipt()] },
     { executionSource: 'external-acp' },

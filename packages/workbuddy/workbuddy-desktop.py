@@ -1,5 +1,6 @@
 """Read-only WorkBuddy desktop checkpoints."""
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -69,11 +70,9 @@ def resolve_target(c,user,project):
 
 
 def target(project):
-    c=connect()
-    try:
+    with closing(connect()) as c:
         c.execute('begin')
         return resolve_target(c,owner(c),project)
-    finally:c.close()
 
 
 def transcript(sid):
@@ -91,7 +90,7 @@ def fingerprint(log):
 def desktop_turn(log,sid,model,after=None,answer=False,cwd=ROOT):
     # The history includes system context, reasoning, and tool results. Never export them.
     before=fingerprint(log)
-    turns=[]
+    current={}
     seen=set()
     with log.open(encoding='utf-8-sig') as stream:
         for line in stream:
@@ -103,8 +102,7 @@ def desktop_turn(log,sid,model,after=None,answer=False,cwd=ROOT):
             if Path(e.get('cwd') or '.')!=cwd or e.get('sessionId',sid)!=sid:
                 raise RuntimeError('Transcript session or workspace mismatch')
             if kind=='acp-terminal-state':
-                if not turns:raise RuntimeError('Unexpected terminal state')
-                current=turns[-1]
+                if not current:raise RuntimeError('Unexpected terminal state')
                 if current.get('terminal') or e.get('requestId')!=current['id'] or e.get('rootRequestId')!=current['id']:
                     raise RuntimeError('Unconfirmed terminal identity')
                 current['terminal']=True
@@ -120,30 +118,28 @@ def desktop_turn(log,sid,model,after=None,answer=False,cwd=ROOT):
                 seen.add(rid)
                 inputs=[p['text'] for p in e['content'] if p.get('type')=='input_text'
                         and p.get('text','').startswith('<user_query>') and p['text'].endswith('</user_query>')]
-                turns.append(dict(id=rid,valid=len(inputs)==1,inputSha256=hashlib.sha256(
-                    inputs[0][len('<user_query>'):-len('</user_query>')].replace('\r\n','\n').encode()).hexdigest() if len(inputs)==1 else None))
+                previous=current.get('id')
+                current=dict(id=rid,query=inputs[0] if len(inputs)==1 else None)
             else:
-                if not turns or turns[-1]['id']!=rid or turns[-1].get('terminal'):
+                if not current or current['id']!=rid or current.get('terminal'):
                     raise RuntimeError('Assistant response outside its turn')
-                current=turns[-1]
                 current['answer']=''.join(p['text'] for p in e['content'] if p.get('type')=='output_text')
                 current['verified']=data.get('model')==model and e.get('status')=='completed'
-    if fingerprint(log)!=before or not turns:return {'status':'settling'}
-    last=turns[-1]
+    if fingerprint(log)!=before or not current:return {'status':'settling'}
     if after and after not in seen:raise RuntimeError('Unknown desktop checkpoint')
-    if not last.get('terminal'):return {'status':'settling'}
-    if not last['ok'] or not last.get('verified') or not last['valid'] or not last.get('answer','').strip():
+    if not current.get('terminal'):return {'status':'settling'}
+    if not current['ok'] or not current.get('verified') or not current['query'] or not current.get('answer','').strip():
         raise RuntimeError('Desktop completion, input or model not verified')
-    result=dict(runId=last['id'],turns=len(turns),modelCheck='verified',inputSha256=last['inputSha256'])
-    if after==last['id']:return dict(result,status='unchanged')
-    if after and turns[-2]['id']!=after:raise RuntimeError('Multiple intervening turns. Inspect the latest checkpoint.')
-    if answer:result['answer']=last['answer']
+    query=current['query'][len('<user_query>'):-len('</user_query>')].replace('\r\n','\n')
+    result=dict(runId=current['id'],turns=len(seen),modelCheck='verified',inputSha256=hashlib.sha256(query.encode()).hexdigest())
+    if after==current['id']:return dict(result,status='unchanged')
+    if after and previous!=after:raise RuntimeError('Multiple intervening turns. Inspect the latest checkpoint.')
+    if answer:result['answer']=current['answer']
     return dict(result,status='complete')
 
 def handoff(sid,after=None,answer=False,project=None):
     check_client(allow_stopped=True)
-    c=connect()
-    try:
+    with closing(connect()) as c:
         def session():
             user=owner(c)
             target_info=resolve_target(c,user,project)
@@ -172,7 +168,6 @@ def handoff(sid,after=None,answer=False,project=None):
                                           (sid,turn['runId'])).fetchone():
             raise RuntimeError('Desktop turn interrupted')
         return {**info,**turn}
-    finally:c.close()
 
 def main():
     parser=argparse.ArgumentParser(allow_abbrev=False)
@@ -191,11 +186,9 @@ def main():
     if args.after is not None or args.answer or args.project is not None:parser.error('Requires --handoff')
     if args.resolve is not None:return target(args.resolve)
     check_client(allow_stopped=True)
-    c=connect()
-    try:
+    with closing(connect()) as c:
         owner(c)
         return dict(version=DESKTOP.name,storage=c.execute('pragma quick_check').fetchone()[0])
-    finally:c.close()
 if __name__=='__main__':
     sys.stdout.reconfigure(encoding='utf8')
     try:print(json.dumps(main(),ensure_ascii=False))

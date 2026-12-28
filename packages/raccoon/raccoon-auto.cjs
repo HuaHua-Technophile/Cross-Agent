@@ -12,6 +12,7 @@ function duration(value = '7200') {
 }
 async function automaticWindow(dispatch, launch = spawn, seconds) {
   if (fs.existsSync(ticket)) throw Error('Another temporary window exists. No restart attempted.');
+  const monitorSeconds = duration(seconds);
   const child = launch(
     'python',
     [
@@ -20,7 +21,7 @@ async function automaticWindow(dispatch, launch = spawn, seconds) {
       path.join(__dirname, 'native-window.py'),
       '--approved-auto-restart',
       '--seconds',
-      String(duration(seconds)),
+      String(monitorSeconds),
     ],
     {
       windowsHide: true,
@@ -58,7 +59,7 @@ async function automaticWindow(dispatch, launch = spawn, seconds) {
     });
     exited.then(() => resolve(false));
   });
-  let receipt, failure;
+  let receipt;
   try {
     if (!(await start)) {
       throw Error(
@@ -67,8 +68,6 @@ async function automaticWindow(dispatch, launch = spawn, seconds) {
       );
     }
     receipt = await dispatch();
-  } catch (e) {
-    failure = e;
   } finally {
     if (child.stdin.writable) child.stdin.end('finish\n');
     const clean = await exited;
@@ -77,7 +76,6 @@ async function automaticWindow(dispatch, launch = spawn, seconds) {
         'Regular desktop restoration unconfirmed. Verify the original turn and endpoint. Do not resubmit.',
       );
   }
-  if (failure) throw failure;
-  return { ...receipt, regularRestored: true, trayActivated, monitorSeconds: duration(seconds) };
+  return { ...receipt, regularRestored: true, trayActivated, monitorSeconds };
 }
 module.exports = { automaticWindow, duration };

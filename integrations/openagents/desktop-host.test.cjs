@@ -6,7 +6,7 @@ const path=require('node:path');
 const fs=require('node:fs');
 const os=require('node:os');
 const {createHash,randomUUID}=require('node:crypto');
-const {createDesktop,wake}=require('./desktop-host.cjs');
+const {createDesktop,wake}=require('../../packages/cli/desktop.cjs');
 
 // All child processes are doubles. Nothing communicates with desktop products.
 function fixture(t,name) {

@@ -3,6 +3,17 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
 const text=x=>typeof x==='string'&&x.trim().length>0&&!x.includes('\0');
 
+const turn = (name,id) => name === 'workbuddy' ? text(id) && /^[a-f0-9]{32}$/.test(id) : uuid(id);
+
+// Keep each CLI's additional variables explicit. Never copy the host's credentials.
+function cliEnvironment(...extra){
+  const env={};
+  for(const key of ['SystemRoot','WINDIR','ProgramFiles','TEMP','TMP','LOCALAPPDATA','APPDATA',
+    'HOMEDRIVE','HOMEPATH','USERPROFILE','COMPUTERNAME','USERDOMAIN','USERNAME','SystemDrive','ComSpec','PATHEXT',...extra])
+    if(process.env[key])env[key]=process.env[key];
+  return env;
+}
+
 function directory(cwd){
   if(!text(cwd)||!/^[a-z]:[\\/]/i.test(cwd)||!path.isAbsolute(cwd))throw Error('Require an absolute local directory.');
   try{
@@ -39,4 +50,4 @@ function reserve(agent,id){
   }catch{throw Error('Request already reserved or unavailable. Inspect the original task. Do not resubmit.')}
 }
 
-module.exports={uuid,text,directory,guardDirectory,reserve};
+module.exports={uuid,text,turn,cliEnvironment,directory,guardDirectory,reserve};

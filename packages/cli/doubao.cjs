@@ -7,20 +7,11 @@ const path = require('node:path');
 
 const evidence = {route:'cli-only',desktopVerified:false};
 const efforts = new Set(['none','minimal','low','medium','high','xhigh','max']);
-const {uuid,text,directory,guardDirectory,reserve}=require('./dispatch.cjs');
+const {uuid,text,directory,guardDirectory,reserve,cliEnvironment}=require('./dispatch.cjs');
 const exePath = () => path.join(os.homedir(),'AppData','Local','doubao_cli','app','current','doubao.exe');
 const normalize = s => s.replace(/\r\n/g,'\n').trim();
 
-function environment() {
-  // Never pass the host's API keys, workspace tokens, or prompt via argv.
-  const env={};
-  for(const k of ['SystemRoot','WINDIR','SystemDrive','ProgramFiles','ProgramFiles(x86)','USERPROFILE',
-    'LOCALAPPDATA','APPDATA','PROGRAMDATA','TEMP','TMP','USERNAME','USERDOMAIN','PATH','PATHEXT',
-    'ComSpec','HOMEDRIVE','HOMEPATH','PROCESSOR_ARCHITECTURE','COMPUTERNAME','SESSIONNAME','PUBLIC']){
-    if(process.env[k])env[k]=process.env[k];
-  }
-  return env;
-}
+const environment=()=>cliEnvironment('ProgramFiles(x86)','PROGRAMDATA','PATH','PROCESSOR_ARCHITECTURE','SESSIONNAME','PUBLIC');
 function invoke(exe,args,input='',timeout=30000) {
   const r=cp.spawnSync(exe,args,{cwd:path.dirname(exe),input,env:environment(),encoding:'utf8',shell:false,
     windowsHide:true,timeout,maxBuffer:8*1024*1024});
