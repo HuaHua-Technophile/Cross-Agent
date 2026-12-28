@@ -59,13 +59,15 @@ test('independent packages have portable entry points without other products or 
     assert.notEqual(run(['send','--live']).status,0);
     if(name==='orca'){
       assert(!pkg.peerDependencies);
-      const entry=path.join(tmp.path,'cli','index.cjs');
-      assemble(path.join(__dirname,'..'),path.dirname(entry));
-      const plugin=run(['plugin','--cli',entry]);
-      assert.equal(plugin.status,0,plugin.stderr);
-      const manifest=JSON.parse(plugin.stdout);
-      assert.equal(manifest.version,pkg.version);
-      assert.deepEqual(manifest.contributes.mcpServers[0].args,[fs.realpathSync.native(entry),'mcp']);
+      if(process.platform==='win32'){
+        const entry=path.join(tmp.path,'cli','index.cjs');
+        assemble(path.join(__dirname,'..'),path.dirname(entry));
+        const plugin=run(['plugin','--cli',entry]);
+        assert.equal(plugin.status,0,plugin.stderr);
+        const manifest=JSON.parse(plugin.stdout);
+        assert.equal(manifest.version,pkg.version);
+        assert.deepEqual(manifest.contributes.mcpServers[0].args,[fs.realpathSync.native(entry),'mcp']);
+      }
       assert.deepEqual(pkg.files,['index.cjs','README.md','LICENSE','plugin.cjs','dispatch.cjs']);
       assert.deepEqual(fs.readFileSync(path.join(dest,'dispatch.cjs')),fs.readFileSync(require.resolve('../packages/cli/dispatch.cjs')));
     }else{

@@ -7,15 +7,16 @@ Use the same [main build](https://github.com/HuaHua-Technophile/Cross-Agent/rele
 Install the signed StablyAI.Orca desktop application and start it. The steps below use PowerShell 7 in a dedicated tools directory with both verified archives installed via `pnpm add --ignore-scripts`. The Orca CLI comes with the app. On Windows its launcher is under `Programs/Orca/resources/bin` in local application data.
 
 ```powershell
+$orca = Join-Path $env:LOCALAPPDATA "Programs/Orca/resources/bin/orca.exe"
 $cli = (Resolve-Path ./node_modules/@cross-agent/cli/index.cjs).Path
 $plugin = (New-Item -ItemType Directory ./orca-local).FullName
 pnpm exec cross-agent-orca plugin --cli $cli | Set-Content "$plugin/orca-plugin.json" -Encoding utf8
-orca plugin validate $plugin --json
-orca plugin inspect $plugin --json
-orca plugin install $plugin --environment local --json
+& $orca plugin validate $plugin --json
+& $orca plugin inspect $plugin --json
+& $orca plugin install $plugin --environment local --json
 ```
 
-Check the source, executable, arguments and requested access. If approval is required, repeat the install command with `--approve` and the exact fingerprint returned for that local folder. Keep the manifest private. Moving Node or the CLI requires regenerating it.
+Check the source, executable, arguments and requested access. If approval is required, repeat the install command with `--approve <fingerprint>` using the exact fingerprint returned for that local folder. Keep the manifest private. Moving Node or the CLI requires regenerating it.
 
 1. Confirm `cross-agent.bridge` and its command server in `orca mcp list --environment local --json`. In a new structured Codex chat, call `cross_agent_doctor` for each product. Check the WorkBuddy extension, Raccoon compatibility and saved model preferences using the [host guide](../packages/cli/AGENTS.md).
 2. The default manifest supports diagnostics. For authorized dispatch, restrict [MCP server access](https://orca.dev/docs/agents/mcp-servers) to the intended agents and workspaces, turn off future-workspace inheritance and shared processes, then regenerate the manifest with `--live --allow-dir` followed by one physical absolute directory. Review and approve the changed manifest. Verify the scope again before launching new chats. If scope cannot be enforced, use an isolated host for the test and remove the live plugin afterwards. The directory pins the task destination. It does not sandbox vendor tools or authorize callers.
