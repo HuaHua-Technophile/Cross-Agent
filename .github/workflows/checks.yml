@@ -145,14 +145,15 @@ jobs:
           npm --version
           jq -e --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '.tag==$tag and .commit==$sha' build.json
           sha256sum --check SHA256SUMS.txt
-          for part in raccoon workbuddy cli; do
+          registry_packages=(raccoon workbuddy cli orca)
+          for part in "${registry_packages[@]}"; do
             file="cross-agent-$part-$v.tgz"
             pkg="@cross-agent/$part"
             tar -xOzf "$file" package/package.json | jq -e --arg name "$pkg" --arg v "$v" --arg repo "git+https://github.com/$GITHUB_REPOSITORY.git" '
               .name==$name and .version==$v and .repository.url==$repo and
               .publishConfig.access=="public" and .publishConfig.registry=="https://registry.npmjs.org/"'
           done
-          for part in raccoon workbuddy cli; do
+          for part in "${registry_packages[@]}"; do
             file="cross-agent-$part-$v.tgz"
             pkg="@cross-agent/$part"
             url="https://registry.npmjs.org/@cross-agent%2f$part/$v"

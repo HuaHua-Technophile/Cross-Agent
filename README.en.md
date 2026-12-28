@@ -25,12 +25,12 @@ A host agent discovers installed Windows harnesses, checks the selected adapter 
 
 ## 📦 Installation
 
-> Version 0.3.2 ships the previous workspace bridge and predates the Orca connector. The main branch drops that bridge. For [Orca setup](docs/orca.md), use the CLI and independent connector from the same main-branch build.
+> For [Orca setup](docs/orca.md), install `@cross-agent/cli@0.4.0` and `@cross-agent/orca@0.4.0`. Register one physical workspace for live dispatch. Query `cross_agent_progress` with the agent and request ID during a long turn.
 
 GitHub builds include standalone packages for seven products. Check the release manifest before installing. Install the verified CLI tarball from GitHub Releases in a dedicated tool directory. It includes both native adapters and uses no install hooks. Node.js 24.13+ is required. WorkBuddy also needs Python 3.11+ and PowerShell 7.
 
 ```powershell
-pnpm add --ignore-scripts ./cross-agent-cli-0.3.2.tgz
+pnpm add --ignore-scripts ./cross-agent-cli-0.4.0.tgz
 pnpm exec cross-agent guide
 pnpm exec cross-agent discover
 ```

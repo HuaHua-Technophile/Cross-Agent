@@ -52,6 +52,13 @@ function connect(){
   return {call,version:sig.stdout.trim()};
 }
 
+function workspaceId(cwd,call=connect().call){
+  const w=call(['worktree','show','--worktree','path:'+cwd]).worktree;
+  if(!clean(w)||!text(w.id)||w.hostId!=='local'||w.isArchived!==false||directory(w.path)!==cwd)
+    throw Error('Select an active local Orca workspace.');
+  return w.id;
+}
+
 function run(action,q={},live=false){
   const send=action==='send',read=action==='read',wait=action==='wait',doctor=action==='doctor';
   const fields=doctor?[]:action==='agents'?['cwd']:['cwd','sessionId','agent','requestId',send?'task':'orcaRequestId'];
@@ -70,12 +77,10 @@ function run(action,q={},live=false){
   try{
     const {call,version}=connect();
     if(doctor)return {...ready,ready:true,version};
-    const selector=['--worktree','path:'+cwd];
-    const w=call(['worktree','show',...selector]).worktree;
-    if(!clean(w)||!text(w.id)||w.hostId!=='local'||w.isArchived!==false||directory(w.path)!==cwd)throw Error();
-    const list=call(['agent','list',...selector]);
+    const worktreeId=workspaceId(cwd,call);
+    const list=call(['agent','list','--worktree','path:'+cwd]);
     if(list.truncated!==false||!Array.isArray(list.agents))throw Error();
-    const chats=list.agents.filter(row=>clean(row)&&row.kind==='chat'&&row.hostId==='local'&&row.worktreeId===w.id&&
+    const chats=list.agents.filter(row=>clean(row)&&row.kind==='chat'&&row.hostId==='local'&&row.worktreeId===worktreeId&&
       uuid(row.orcaSessionId)&&id(row.agent)&&['working','blocked','waiting','done'].includes(row.state));
     verify();
     if(action==='agents')return {agents:chats.map(x=>({agent:x.agent,state:x.state,sessionId:x.orcaSessionId}))};
@@ -83,7 +88,7 @@ function run(action,q={},live=false){
     const matches=chats.filter(x=>x.orcaSessionId===sessionId);
     if(matches.length!==1||matches[0].agent!==agent)throw Error();
     const ref='orca_session_id:'+sessionId;
-    const target=digest(JSON.stringify([cwd,w.id,sessionId,agent]));
+    const target=digest(JSON.stringify([cwd,worktreeId,sessionId,agent]));
     if(send){
       if(matches[0].state!=='done')throw Error();
       const file=reserve('orca',requestId);
@@ -138,5 +143,5 @@ function main(argv){
   if(action!=='doctor')try{q=JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,''))}catch{throw Error('Expected one JSON request on stdin.')}
   console.log(JSON.stringify(run(action,q,action==='send')));
 }
-module.exports={main,run};
+module.exports={main,run,workspaceId};
 if(require.main===module)try{main(process.argv.slice(2))}catch(e){console.error(e.message);process.exitCode=1}

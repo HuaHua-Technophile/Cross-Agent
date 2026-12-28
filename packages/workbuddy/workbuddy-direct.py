@@ -143,7 +143,8 @@ def dispatch(args,task):
     folder.mkdir(parents=True,exist_ok=True)
     # A permanent reservation also blocks replay after a crash or uncertain send.
     with (folder/(request+'.json')).open('x',encoding='utf8') as out:
-        json.dump(dict(desktopId=sid,after=after,requestId=request),out)
+        json.dump(dict(desktopId=sid,after=after,requestId=request,model=args.model,
+                       inputSha256=hashlib.sha256(task.encode()).hexdigest()),out)
     with (folder/(sid+'-'+(after or 'new')+'.turn')).open('x',encoding='ascii') as out:
         out.write(request)
     call('get' if after else 'create')
@@ -157,7 +158,7 @@ def dispatch(args,task):
             (args.context_window is not None and config['context_window']!=args.context_window)):
             raise RuntimeError('Desktop model settings not confirmed before send')
     call('send')
-    deadline=time.monotonic()+120
+    deadline=time.monotonic()+7200
     while time.monotonic()<deadline:
         time.sleep(1)
         value=receipt(sid,after,task,args.cwd)

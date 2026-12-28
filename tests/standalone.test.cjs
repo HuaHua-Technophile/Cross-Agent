@@ -59,6 +59,10 @@ test('independent packages have portable entry points without other products or 
     assert.notEqual(run(['send','--live']).status,0);
     if(name==='orca'){
       assert(!pkg.peerDependencies);
+      assert.equal(pkg.repository.url,'git+https://github.com/HuaHua-Technophile/Cross-Agent.git');
+      assert.equal(pkg.repository.directory,'integrations/orca');
+      assert.deepEqual(pkg.publishConfig,{access:'public',registry:'https://registry.npmjs.org/'});
+      assert(!pkg.private);
       if(process.platform==='win32'){
         const entry=path.join(tmp.path,'cli','index.cjs');
         assemble(path.join(__dirname,'..'),path.dirname(entry));
@@ -67,6 +71,13 @@ test('independent packages have portable entry points without other products or 
         const manifest=JSON.parse(plugin.stdout);
         assert.equal(manifest.version,pkg.version);
         assert.deepEqual(manifest.contributes.mcpServers[0].args,[fs.realpathSync.native(entry),'mcp']);
+        const unbound=cp.spawnSync(process.execPath,[path.join(dest,'plugin.cjs'),entry,dest,'wrong'],{
+          cwd:tmp.path,encoding:'utf8',windowsHide:true,timeout:10000,
+          input:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})+'\n'
+        });
+        assert.equal(unbound.status,0,unbound.stderr);
+        const tools=JSON.parse(unbound.stdout).result.tools.map(x=>x.name).sort();
+        assert.deepEqual(tools,['cross_agent_discover','cross_agent_doctor','cross_agent_models']);
       }
       assert.deepEqual(pkg.files,['index.cjs','README.md','LICENSE','plugin.cjs','dispatch.cjs']);
       assert.deepEqual(fs.readFileSync(path.join(dest,'dispatch.cjs')),fs.readFileSync(require.resolve('../packages/cli/dispatch.cjs')));
@@ -78,14 +89,18 @@ test('independent packages have portable entry points without other products or 
   assert.deepEqual(packages,['cli','workbuddy','raccoon',...names]);
   assert.throws(()=>standalone(__dirname,'../foreign',tmp.path));
 });
-test('both workflows check the entire connector artifact set without widening npm publication',()=>{
+test('both builds check all connectors and only four packages ship to npm, Orca last',()=>{
   const workflow=f=>fs.readFileSync(path.resolve(__dirname,'../.github/workflows/'+f+'.yml'),'utf8');
   for(const file of ['checks','preview']){
     const body=workflow(file);
     assert.match(body,/length\s*==\s*11/);
     for(const name of names)assert(body.includes(file==='checks'?'cross-agent-'+name+'-':"'"+name+"'"));
   }
-  assert.equal((workflow('checks').match(/for part in raccoon workbuddy cli; do/g)||[]).length,2);
+  const job=workflow('checks').split('  npm:')[1];
+  assert.match(job,/registry_packages=\(raccoon workbuddy cli orca\)/);
+  assert.equal(job.split('for part in "${registry_packages[@]}"; do').length,3);
+  assert.match(job,/id-token: write/);
+  assert.match(job,/npm publish "\.\/\$file" --access public --provenance --ignore-scripts/);
 });
 test('MCP keeps CLI work behind its own explicit authorization and physical directory',()=>{
   let sequence=0;

@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
-- Remove the bundled workspace bridge and its command-line routes. Package the Orca connector separately from the CLI and native adapters.
+- Publish `@cross-agent/orca` separately. It can send to an existing local Orca chat and read back a completed turn. The desktop CLI and native adapters remain usable without Orca.
+- Replace the previous workspace bridge and its CLI routes with an optional Orca MCP plugin. Bind live dispatch to an approved workspace.
+- Report WorkBuddy and Raccoon task progress through MCP. Keep Windows environment variables available to the Raccoon worker without forwarding host credentials.
 
 ## 0.3.2
 

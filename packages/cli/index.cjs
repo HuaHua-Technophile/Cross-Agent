@@ -43,8 +43,8 @@ function execute(action,name,q={},live=false,events){
   if(action!=='configure'&&Object.hasOwn(q,'confirmed'))throw Error('Use a separate configure action');
   if(action==='send'&&(!live||!q.task||q.task.length>12000||!q.requestId||!!q.after!==!!q.sessionId||
       (q.sessionId?!!q.title:!q.title||q.title.length>64)))throw Error('Require --live, requestId, task and either title or sessionId + after');
-  if(action==='progress'&&(name!=='raccoon'||Object.keys(q).some(k=>!['sessionId','requestId','after','cwd','project'].includes(k))))
-    throw Error('Progress accepts a Raccoon session, optional current run ID and directory.');
+  if(action==='progress'&&(!products.includes(name)||Object.keys(q).some(k=>!['sessionId','requestId','after','cwd','project'].includes(k))))
+    throw Error('Progress accepts a request or session, optional current run ID and directory.');
   const adapter=load(name);
   if(action==='send'){
     if(!uuid(q.requestId)||
@@ -82,8 +82,8 @@ function server({live=false,cwd,identity,cliOnly=false}={},schedule){
         properties:{agent:{type:'string',enum:['doubao','trae-cn']},requestId:{type:'string'},task:{type:'string'},
           model:{type:'string'},thinking:{type:'string'},cliOnly:{type:'boolean',const:true}}}});
     tools.push({...tools[0],name:'cross_agent_wake',inputSchema:{...tools[0].inputSchema,properties},description:'Wake one authorized native desktop product. Never sends a task.'});
-    tools.push({name:'cross_agent_progress',description:'Read current Raccoon turn metadata without restarting or resending. Optional after pins the current run.',
-      inputSchema:{type:'object',properties:{agent:{type:'string',const:'raccoon'},sessionId:{type:'string'},requestId:{type:'string'},after:{type:'string'}},required:['agent'],anyOf:[{required:['sessionId']},{required:['requestId']}],additionalProperties:false}});
+    tools.push({name:'cross_agent_progress',description:'Read current desktop turn metadata without restarting or resending. Use the send requestId. Optional after pins the current run.',
+      inputSchema:{type:'object',properties:{...properties,sessionId:{type:'string'},requestId:{type:'string'},after:{type:'string'}},required:['agent'],anyOf:[{required:['sessionId']},{required:['requestId']}],additionalProperties:false}});
     tools.push({name:'cross_agent_configure',description:'Save defaults only after user confirms model, thinking level and context length. Read cross_agent_models first. Never sends a prompt.',
       inputSchema:{type:'object',additionalProperties:false,properties:{...properties,model:{type:'string'},thinking:{type:'string'},contextWindow:{type:'integer',minimum:1},confirmed:{type:'boolean',const:true}},required:['agent','model','confirmed']}});
     const extra=Object.fromEntries(['task','title','sessionId','after','requestId','model'].map(k=>[k,{type:'string'}]));
@@ -173,9 +173,9 @@ async function wizard(agent){
     console.log(JSON.stringify(execute('configure',agent,{...choice,confirmed:true})));
   }finally{rl.close()}
 }
-async function main(argv){
+async function main(argv,workspaceIdentity){
   const [action,agent,flag]=argv;
-  if(!action||action==='--help')return console.log('cross-agent run raccoon --live (--project NAME | --cwd DIR) [--stream-text | --approved-auto-restart [--monitor-seconds N] [--batch | --session]] (UTF-8 stdin)\ncross-agent discover | guide | progress raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao|trae-cn|codearts|qwenwork|astudio\ncross-agent send doubao --cli-only --live [--desktop-view]\ncross-agent send trae-cn --cli-only --live\ncross-agent doctor|models|probe codearts --tui (JSON stdin)\ncross-agent send codearts --tui --cli-only --live (JSON stdin)\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH [--allow-cli-only]]');
+  if(!action||action==='--help')return console.log('cross-agent run raccoon --live (--project NAME | --cwd DIR) [--stream-text | --approved-auto-restart [--monitor-seconds N] [--batch | --session]] (UTF-8 stdin)\ncross-agent discover | guide | progress workbuddy|raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao|trae-cn|codearts|qwenwork|astudio\ncross-agent send doubao --cli-only --live [--desktop-view]\ncross-agent send trae-cn --cli-only --live\ncross-agent doctor|models|probe codearts --tui (JSON stdin)\ncross-agent send codearts --tui --cli-only --live (JSON stdin)\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH [--allow-cli-only]]');
   const print=value=>console.log(JSON.stringify(value));
   if(action==='run'&&agent==='raccoon'){
     const pc=require('./raccoon-run.cjs');
@@ -218,20 +218,57 @@ async function main(argv){
     if(live&&!path.isAbsolute(argv[3]))throw Error('Expected absolute directory');
     const cwd=live?fs.realpathSync.native(argv[3]):undefined;
     const allowed=live?fs.statSync(cwd,{bigint:true}):null;
+    if(workspaceIdentity&&(!allowed||allowed.dev!==workspaceIdentity.dev||allowed.ino!==workspaceIdentity.ino))
+      throw Error('Authorized workspace changed');
     let busy=false;
     const handle=server({live,cwd,identity:allowed,cliOnly},(msg,tool,target)=>{
-          if(busy&&['cross_agent_send','cross_agent_cli_send','cross_agent_configure','cross_agent_wake'].includes(tool)){
-            console.log(JSON.stringify({jsonrpc:'2.0',id:msg.id,error:{code:-32000,message:'Dispatch in progress'}}));
+          const write=['cross_agent_send','cross_agent_cli_send','cross_agent_configure','cross_agent_wake'].includes(tool);
+          if(write&&busy){
+            print({jsonrpc:'2.0',id:msg.id,error:{code:-32000,message:'Dispatch in progress'}});
             return true;
           }
+          // New reads need a current grant. Notifications belong to the already admitted request.
+          if(workspaceIdentity&&(write||tool==='cross_agent_progress')&&
+             workspaceIdentity.recheck?.()!==true)throw Error('Workspace authorization changed');
           // Keep the MCP reader available for progress and ping while the adapter blocks.
-          if(tool==='cross_agent_send'&&target==='raccoon'){
+          if(tool==='cross_agent_send'&&products.includes(target)){
             const {Worker}=require('node:worker_threads');
             // Windows workers use case-sensitive environment keys even when the host does not.
-            const worker=new Worker(__filename,{env:require('./desktop.cjs').environment(),workerData:{msg,cwd,dev:allowed.dev,ino:allowed.ino}});
+            const launch=request=>new Worker(__filename,{env:require('./desktop.cjs').environment(),
+              workerData:{msg:request,cwd,dev:allowed.dev,ino:allowed.ino}});
+            const worker=launch(msg);
             busy=true;
+            const token=msg.params._meta?.progressToken;
+            let timer,sampling=false,last,count=0;
+            if(typeof token==='string'||Number.isSafeInteger(token)){
+              timer=setInterval(()=>{
+                if(sampling)return;
+                const query={jsonrpc:'2.0',id:msg.id,method:'tools/call',params:{name:'cross_agent_progress',
+                  arguments:{agent:target,requestId:msg.params.arguments.requestId}}};
+                let probe;
+                try{probe=launch(query)}catch{return}
+                sampling=true;
+                probe.once('error',()=>{});
+                probe.once('exit',()=>{sampling=false});
+                probe.once('message',response=>{
+                  if(!timer||response.result?.isError)return;
+                  try{
+                    const {status,progress:p}=JSON.parse(response.result.content[0].text);
+                    const message=target+' '+status+' | tool calls '+p.total+
+                      (target==='workbuddy'?' | results '+p.results+' | messages '+p.messages:
+                        ' | completed '+p.completed+' | failed '+p.failed+' | running '+p.running+
+                        ' | cancelled '+p.cancelled+' | unknown '+p.unknown);
+                    if(message===last)return;
+                    last=message;
+                    print({jsonrpc:'2.0',method:'notifications/progress',params:{progressToken:token,progress:++count,message}});
+                  }catch{}
+                });
+              },5000);
+            }
             const finish=result=>{
               if(!busy)return;
+              clearInterval(timer);
+              timer=null;
               busy=false;
               console.log(JSON.stringify(result||{jsonrpc:'2.0',id:msg.id,error:{code:-32603,message:'Dispatch unconfirmed. Inspect the original request.'}}));
             };
@@ -265,4 +302,4 @@ if(require.main===module)try{
     parentPort.postMessage(handle(msg));
   }
 }catch(e){fail(e)}
-module.exports={execute,server};
+module.exports={execute,server,main};

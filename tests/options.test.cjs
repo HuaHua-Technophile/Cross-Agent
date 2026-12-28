@@ -62,6 +62,8 @@ test('New tasks require a separate confirmed setup, even with a desktop default 
  assert.equal(wb.saved(),null);
  assert.deepEqual(wb.configure(data,{...choice,confirmed:true}).saved,choice);
  assert.equal(wb.describe(data).configured,true);
+ const keys=Object.keys(wb.describe(data));
+ assert(keys.indexOf('configured')<keys.indexOf('items')&&keys.indexOf('saved')<keys.indexOf('items'));
  assert.deepEqual(wb.forSend(data),{...choice,selectionSource:'saved'});
  assert.equal(wb.forSend(data,{model:'example'}).thinking,'high');
  assert.equal(wb.forSend(data,{thinking:'low'}).contextWindow,200);

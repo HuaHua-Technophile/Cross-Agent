@@ -1,10 +1,10 @@
 # Cross-Agent connector for Orca
 
-Install the verified `cross-agent-orca-<version>.tgz` from [GitHub Releases](https://github.com/HuaHua-Technophile/Cross-Agent/releases) in a dedicated tools directory with `pnpm add --ignore-scripts ./cross-agent-orca-<version>.tgz`. Use `pnpm exec cross-agent-orca --help`. The package includes its own CLI and requires Node.js 24.13+. It contains no desktop application and starts no background service.
+Install with `pnpm add --ignore-scripts @cross-agent/orca@0.4.0` or use the verified `cross-agent-orca-<version>.tgz` from [GitHub Releases](https://github.com/HuaHua-Technophile/Cross-Agent/releases) in a dedicated tools directory with `pnpm add --ignore-scripts ./cross-agent-orca-<version>.tgz`. Use `pnpm exec cross-agent-orca --help`. The package includes its own CLI and requires Node.js 24.13+. It contains no desktop application and starts no background service.
 
 ## From Orca to a desktop agent
 
-Install the matching Cross-Agent CLI separately for this direction. Run `cross-agent-orca plugin --cli ABSOLUTE_ENTRY` with the installed CLI's absolute `index.cjs` path. The command prints a local Orca plugin manifest. Default mode is read-only. Add `--live --allow-dir ABSOLUTE_DIRECTORY` only for an approved physical workspace. Review the local paths before registering the plugin, keep the generated manifest private and scope the server to the required agents. A live server can initiate tasks with the desktop agents' own permissions.
+Install the matching Cross-Agent CLI separately for this direction. Run `cross-agent-orca plugin --cli ABSOLUTE_ENTRY` with the installed CLI's absolute `index.cjs` path. The command prints a local Orca plugin manifest. Default mode is read-only. Add `--live --allow-dir ABSOLUTE_DIRECTORY` only for an approved physical workspace registered with a running local Orca. Keep process sharing off. The plugin binds the physical directory and worktree ID. Other workspaces receive diagnostic tools only. Review the local paths before registering the plugin, keep the generated manifest private and scope the server to the required agents. A live server can initiate tasks with the desktop agents' own permissions.
 
 ## From a host to an existing Orca chat
 

@@ -12,7 +12,8 @@ function catalog(){
 }
 function python(file,args,input=''){
   const result=spawnSync('python',['-I','-X','utf8','-B',path.join(__dirname,file),...args],{
-    env:require('./environment.cjs')(),windowsHide:true,encoding:'utf8',input,timeout:280000,maxBuffer:8*1024*1024
+    env:require('./environment.cjs')(),windowsHide:true,encoding:'utf8',input,
+    timeout:args.includes('--live')?7480000:280000,maxBuffer:8*1024*1024
   });
   if(result.status!==0)throw Error(result.error?.message||result.stderr.trim().split('\n').at(-1)||'WorkBuddy unavailable');
   return JSON.parse(result.stdout);
@@ -36,11 +37,36 @@ function run(action,q={},live=false){
     const info=python('workbuddy-desktop.py',['--doctor']);
     return {...info,extension,compatible:info.storage==='ok'&&extension==='installed'};
   }
-  if(!['resolve','send','last'].includes(action))throw Error('Unknown action');
+  if(!['resolve','send','last','progress'].includes(action))throw Error('Unknown action');
   const target=q.cwd??q.project;
   if(typeof target!=='string'||!target.trim()||target.startsWith('-')||(q.project!==undefined&&q.cwd!==undefined)||
     (q.cwd!==undefined&&!path.isAbsolute(target)))throw Error('Supply one project name or absolute cwd');
 
+  if(action==='progress'){
+    const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x);
+    let sid=q.sessionId,binding;
+    if(q.requestId!==undefined){
+      if(!uuid(q.requestId))throw Error('Invalid request ID');
+      const id=q.requestId.replaceAll('-','').toLowerCase();
+      const file=path.join(require('node:os').homedir(),'AppData','Local','Cross-Agent','oss-workbuddy','receipts',id+'.json');
+      if(path.relative(file,fs.realpathSync.native(file)))throw Error('Unexpected receipt path');
+      binding=JSON.parse(fs.readFileSync(file,'utf8'));
+      if(binding.requestId!==id||sid!==undefined&&sid!==binding.desktopId||!binding.inputSha256||!binding.model)
+        throw Error('Unexpected request link');
+      sid=binding.desktopId;
+    }
+    if(!uuid(sid))throw Error('Missing session or request ID');
+    const row=python('workbuddy-desktop.py',['--progress',sid,'--project',target]);
+    if(row.desktopId!==sid||row.origin!=='workspace'||!/^[0-9a-f]{32}$/.test(row.runId)||
+       q.after!==undefined&&q.after!==row.runId||binding&&(row.previous!==binding.after||
+       row.inputSha256!==binding.inputSha256||row.model!==binding.model))throw Error('Unconfirmed current turn. Do not resubmit.');
+    const {total,results,messages}=row.progress;
+    if(![total,results,messages].every(x=>Number.isSafeInteger(x)&&x>=0)||results>total||
+       row.status==='complete'&&results!==total||
+       !['running','complete','error','cancelled','interrupted','settling','unknown'].includes(row.status))throw Error('Invalid progress');
+    return {sessionId:sid,runId:row.runId,status:row.status,updated:Number.isSafeInteger(row.updated)?row.updated:null,
+      progress:{source:'workbuddy-history',total,results,messages}};
+  }
   const resolved=python('workbuddy-desktop.py',['--resolve',target]);
 
   if(action==='last'){
@@ -74,7 +100,7 @@ module.exports={run};
 if(require.main===module){
   const [action,flag]=process.argv.slice(2);
   try{
-    if(!action||action==='--help')console.log('cross-agent-workbuddy install|uninstall|doctor|models|configure|forget|resolve|send --live|last   (JSON stdin)');
-    else console.log(JSON.stringify(run(action,['configure','resolve','send','last'].includes(action)?JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,'')):{},flag==='--live')));
+    if(!action||action==='--help')console.log('cross-agent-workbuddy install|uninstall|doctor|models|configure|forget|resolve|send --live|last|progress   (JSON stdin)');
+    else console.log(JSON.stringify(run(action,['configure','resolve','send','last','progress'].includes(action)?JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,'')):{},flag==='--live')));
   }catch(e){console.error(e.message);process.exitCode=1}
 }

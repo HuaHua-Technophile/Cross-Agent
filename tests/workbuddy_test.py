@@ -32,9 +32,36 @@ class HandoffTests(unittest.TestCase):
             dict(type='acp-terminal-state',cwd=str(wb.ROOT),requestId=rid,rootRequestId=rid,stopReason='end_turn',
                  providerData=dict(acpTerminalState=True,finishReason='stop'))])
 
-    def read(self,after=None,answer=False):
+    def read(self,after=None,answer=False,progress=False):
         self.log.write_text(''.join(json.dumps(e)+'\n' for e in self.events),encoding='utf8')
-        return wb.desktop_turn(self.log,self.sid,'sample-model',after,answer)
+        return wb.desktop_turn(self.log,self.sid,'sample-model',after,answer,progress=progress)
+
+    def test_progress_counts_only_current_turn_and_excludes_payloads(self):
+        self.add_turn('b'*32)
+        final=self.events.pop()
+        sample=dict(sessionId=self.sid,cwd=str(wb.ROOT),callId='fixture',providerData=dict(conversationRequestId='b'*32))
+        self.events.append(dict(sample,type='function_call',arguments='private'))
+        turn=self.read(progress=True)
+        self.assertEqual((turn['previous'],turn['status']),('a'*32,'running'))
+        self.assertEqual(turn['progress'],dict(source='workbuddy-history',total=1,results=0,messages=1))
+        self.assertNotIn('private',json.dumps(turn))
+        self.assertNotIn('answer',turn)
+        with patch.dict(self.events[-1],type='function_call_result'):
+            with self.assertRaises(RuntimeError):self.read(progress=True)
+        self.events.append(dict(sample,type='function_call_result',output='private',timestamp=12345))
+        with patch.dict(self.events[-1],type='function_call'):
+            with self.assertRaises(RuntimeError):self.read(progress=True)
+        self.events.append(self.events[-1])
+        with self.assertRaises(RuntimeError):self.read(progress=True)
+        self.events.pop()
+        with patch.dict(self.events[-1],sessionId=str(uuid.uuid4())):
+            with self.assertRaises(RuntimeError):self.read(progress=True)
+        self.events.append(final)
+        self.assertEqual(self.read(progress=True)['progress']['results'],1)
+        self.assertEqual(self.read(progress=True)['updated'],12345)
+        self.assertEqual(self.read(progress=True)['status'],'complete')
+        final['stopReason']='cancelled'
+        self.assertEqual(self.read(progress=True)['status'],'cancelled')
 
     def test_next_only(self):
         prior=self.read()

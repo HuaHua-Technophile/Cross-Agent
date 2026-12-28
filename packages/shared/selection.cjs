@@ -23,13 +23,15 @@ function policy(agent,root=path.join(os.homedir(),'AppData','Local','Cross-Agent
     return v;
   }
   function describe(catalog){
-    const result={...catalog,saved:null,configured:false};
+    // Hosts can truncate large model catalogs before the selected settings.
+    const {items,...metadata}=catalog;
+    const result={...metadata,configured:false,saved:null};
     try{
       result.saved=saved();
       check(catalog,result.saved);
       result.configured=true;
     }catch{result.nextAction='configure'}
-    return result;
+    return {...result,items};
   }
   function configure(catalog,args){
     if(!args||args.confirmed!==true||Object.keys(args).some(k=>![...fields,'confirmed'].includes(k)))

@@ -58,12 +58,12 @@ Windows 用户需要 Node.js 24.13+，WorkBuddy 另需 Python 3.11+ 和 PowerShe
 
 GitHub 构建另提供 7 个独立产品包。按需下载同一次构建中的 `cross-agent-产品名-版本.tgz` 和校验清单。产品名为 `workbuddy`、`raccoon`、`doubao`、`codearts`、`trae-cn`、`qwenwork` 或 `astudio`。安装单个产品包即可运行对应的 `cross-agent-产品名 doctor`。实际调用前必须检查回执中的版本、授权和可用能力。
 
-> **版本区别**　v0.3.2 保留原工作区连接器，未包含 Orca 连接器。当前主分支已移除原工作区支持。需要 Orca 时，请按 [Orca 接入指南](docs/orca.md) 选用同一主分支构建中的 CLI 和独立连接器。
+> **Orca 接入**　使用 `pnpm add --ignore-scripts @cross-agent/cli@0.4.0 @cross-agent/orca@0.4.0` 安装两个包。按[工作区授权指南](docs/orca.md)绑定一个已登记目录，其他目录默认只提供诊断。
 
-主智能体从 [v0.3.2 发布页](https://github.com/HuaHua-Technophile/Cross-Agent/releases/tag/v0.3.2) 下载 `cross-agent-cli-0.3.2.tgz` 和 `SHA256SUMS.txt`，核验后在独立工具目录安装，避免修改业务项目。以下命令在该目录执行。
+主智能体从 [v0.4.0 发布页](https://github.com/HuaHua-Technophile/Cross-Agent/releases/tag/v0.4.0) 下载 `cross-agent-cli-0.4.0.tgz` 和 `SHA256SUMS.txt`，核验后在独立工具目录安装，避免修改业务项目。以下命令在该目录执行。
 
 ```powershell
-pnpm add --ignore-scripts ./cross-agent-cli-0.3.2.tgz
+pnpm add --ignore-scripts ./cross-agent-cli-0.4.0.tgz
 pnpm exec cross-agent guide
 pnpm exec cross-agent discover
 ```
@@ -123,7 +123,7 @@ $job | ConvertTo-Json -Compress | cross-agent send workbuddy --live
 @{cwd=$dir;sessionId=$first.sessionId} | ConvertTo-Json -Compress | cross-agent last workbuddy
 ```
 
-小浣熊长任务可用 `cross-agent progress raccoon` 查询。在另一个进程中传入目录和 sessionId，新版派单也可用 requestId 查询。可用 after 锁定当前轮次。比较更新时间和工具计数，避免因侧栏提示“中断”而重复派单。原生桌面的恢复提示可能与外部 ACP 执行状态不同。[进度与权限说明](packages/raccoon/README.md#long-running-sessions)
+用 `cross-agent progress workbuddy` 或 `cross-agent progress raccoon` 查询长任务。MCP 调用方可按产品和 requestId 调用 `cross_agent_progress`。工具返回次数和任务完成状态分别核对。在另一个进程中传入目录和 sessionId，新版派单也可用 requestId 查询。可用 after 锁定当前轮次。比较更新时间和工具计数，避免因侧栏提示“中断”而重复派单。原生桌面的恢复提示可能与外部 ACP 执行状态不同。[进度与权限说明](packages/raccoon/README.md#long-running-sessions)
 
 <a name="guide-6"></a>
 

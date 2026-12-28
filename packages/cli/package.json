@@ -1,6 +1,6 @@
 {
   "name": "@cross-agent/cli",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Discover and dispatch Windows desktop agents via CLI and MCP",
   "license": "Apache-2.0",
   "main": "index.cjs",
