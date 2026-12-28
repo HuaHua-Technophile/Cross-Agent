@@ -50,11 +50,6 @@ test('A continuation cannot discard its prior settings',t=>{
  for(const override of [{model:'second'},{after:'stale'},{thinking:'low'},{contextWindow:100}])
    assert.throws(()=>rc.resolve(data,{after:'original',...override},prior));
 });
-test('Standalone adapter selection policies remain identical',()=>{
- const load=id=>fs.readFileSync(path.resolve(__dirname,'../packages',id,'selection.cjs'),'utf8');
- assert.equal(load('workbuddy'),load('raccoon'));
-});
-
 test('New tasks require a separate confirmed setup, even with a desktop default or explicit overrides',t=>{
  const {wb,rc}=fixture(t);
  const choice={model:'example',thinking:'high',contextWindow:200};

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- Share request validation, directory checks and receipt handling across CLI drivers.
+- Keep model preferences and child process environment rules in one place while preserving standalone adapter packages.
+- Consolidate OpenAgents workspace handling and desktop adapter checks.
+
 ## 0.3.1
 
 - Add opt-in CodeArts terminal dispatch and Doubao desktop viewing for CLI replies.

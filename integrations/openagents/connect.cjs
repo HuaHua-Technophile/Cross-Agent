@@ -8,45 +8,14 @@ const path=require('node:path');
 const {createHash,randomBytes}=require('node:crypto');
 const {createInterface}=require('node:readline');
 const {createRoom,admit}=require('./native-room.cjs');
-const {matchesWorkspace,matchesIdentity,validatePage}=require('./workspace.cjs');
+const {transport,isId,isThread,matchesWorkspace,matchesIdentity,validatePage}=require('./workspace.cjs');
 const products=['workbuddy','raccoon','codex'];
-const isId=s=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
-const isThread=s=>typeof s==='string'&&/^(channel|session)-[a-zA-Z0-9-]{4,64}$/.test(s);
 const valid=s=>typeof s==='string'&&s.trim()&&!s.includes('\0');
 const only=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).every(k=>keys.includes(k));
 const requireTrue=(ok,message)=>{if(!ok)throw Error(message)};
 const hash=(...items)=>createHash('sha256').update(JSON.stringify(items)).digest('hex');
 const query=args=>new URLSearchParams(args).toString();
 const {hostPath}=require('./host-path.cjs');
-
-function transport(env){
-  const {CROSS_AGENT_OA_WORKSPACE:id,CROSS_AGENT_OA_URL:url,CROSS_AGENT_OA_TOKEN:token,CROSS_AGENT_OA_BEARER:bearer}=env;
-  const u=URL.parse(url);
-  const local=u&&['127.0.0.1','[::1]'].includes(u.hostname);
-  requireTrue(isId(id)&&u&&[u.origin,u.origin+'/'].includes(url)&&
-    (u.protocol==='https:'||(u.protocol==='http:'&&(local||u.hostname==='localhost'))),'Expected workspace UUID and HTTPS or loopback origin');
-  requireTrue(!!token!==!!bearer&&/^[!-~]{1,8192}$/.test(token||bearer),'Supply one OpenAgents credential');
-  const headers=token?{'X-Workspace-Token':token}:{Authorization:'Bearer '+bearer};
-  async function api(route,body){
-    let data;
-    try{
-      const r=await fetch(u.origin+'/v1/'+route,{method:body?'POST':'GET',redirect:'error',
-        headers:{...headers,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,
-        signal:AbortSignal.timeout(15000)});
-      if(!r.ok)throw Error();
-      const chunks=[];let bytes=0;
-      for await(const part of r.body){
-        if((bytes+=part.length)>8*1024*1024)throw Error();
-        chunks.push(part);
-      }
-      data=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    }catch{throw Error('OpenAgents HTTP request unconfirmed')}
-    requireTrue(data?.code===0&&data.data!=null&&!data.error&&data.success!==false&&
-      !data.data.error&&data.data.success!==false,'Unexpected OpenAgents response');
-    return data.data;
-  }
-  return {api,id,token,local,origin:u.origin};
-}
 
 async function inspect(connection){
   const {api,id,token}=connection;
@@ -239,7 +208,7 @@ async function listenReviewed(raw,directory,approvals,options={}){
       await remote.readChannel(q.thread);
       const e=(await remote.history(q.thread)).find(row=>row.id===q.eventId);
       const plan=admit(e,cfg.owner);
-      requireTrue(plan&&!plan.stop&&(!e.payload.sender_email||e.payload.sender_email===cfg.owner)&&e.payload.content===q.text&&plan.asked.every(n=>cfg.agents.includes(n)),'Event missing, changed or unapproved');
+      requireTrue(plan&&!plan.stop&&e.payload.content===q.text&&plan.asked.every(n=>cfg.agents.includes(n)),'Event missing, changed or unapproved');
       requireTrue(room.accept(e),'Event already processed or unavailable');
       await room.idle();
       const record=fs.readFileSync(path.join(local.root,'activity.jsonl'),'utf8').trim().split('\n').at(-1);

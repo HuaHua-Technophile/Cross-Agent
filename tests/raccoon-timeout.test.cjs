@@ -54,7 +54,7 @@ test('stdio MCP can answer progress and ping while one Raccoon dispatch is block
   const cwd=temp.path,cli=path.join(cwd,'index.cjs'),adapter=path.join(cwd,'adapters','raccoon');
   fs.mkdirSync(adapter,{recursive:true});
   fs.copyFileSync(require.resolve('../packages/cli/index.cjs'),cli);
-  fs.copyFileSync(require.resolve('../packages/cli/discovery.cjs'),path.join(cwd,'discovery.cjs'));
+  for(const file of ['discovery.cjs','dispatch.cjs'])fs.copyFileSync(require.resolve('../packages/cli/'+file),path.join(cwd,file));
   fs.writeFileSync(path.join(cwd,'package.json'),JSON.stringify({version:'0.0.0'}));
   fs.writeFileSync(path.join(cwd,'desktop.cjs'),"module.exports.environment=()=>({});if(require.main===module)console.log('{}')");
   fs.writeFileSync(path.join(adapter,'package.json'),JSON.stringify({name:'@cross-agent/raccoon',version:'0.0.0'}));

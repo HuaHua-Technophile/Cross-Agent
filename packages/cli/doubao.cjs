@@ -7,7 +7,7 @@ const path = require('node:path');
 
 const evidence = {route:'cli-only',desktopVerified:false};
 const efforts = new Set(['none','minimal','low','medium','high','xhigh','max']);
-const text = v => typeof v === 'string' && v.trim() && !v.includes('\0');
+const {uuid,text,directory,guardDirectory,reserve}=require('./dispatch.cjs');
 const exePath = () => path.join(os.homedir(),'AppData','Local','doubao_cli','app','current','doubao.exe');
 const normalize = s => s.replace(/\r\n/g,'\n').trim();
 
@@ -71,20 +71,6 @@ function matches(part,sessionId,model){
     [part.model_id,part.modelId].every(x=>x===undefined||x===model);
 }
 
-function guardDirectory(cwd){
-  let before;
-  try{
-    before=fs.statSync(cwd,{bigint:true});
-    if(!before.isDirectory()||path.relative(cwd,fs.realpathSync.native(cwd)))throw Error();
-  }catch{throw Error('Require an existing physical working directory.')}
-  return ()=>{
-    try{
-      const current=fs.statSync(cwd,{bigint:true});
-      if(!current.isDirectory()||current.dev!==before.dev||current.ino!==before.ino||path.relative(cwd,fs.realpathSync.native(cwd)))throw Error();
-    }catch{throw Error('Directory changed. No dispatch.')}
-  };
-}
-
 function catalog(exe) {
   const rows=result(invoke(exe,['model','list','--json']),'model_list').result.models;
   if(!Array.isArray(rows))throw Error('Invalid Doubao catalog.');
@@ -96,29 +82,15 @@ function catalog(exe) {
   return {...evidence,items};
 }
 
-function reserve(id) {
-  let dir=os.homedir();
-  for(const name of ['AppData','Local','Cross-Agent','oss-doubao','receipts']){
-    dir=path.join(dir,name);
-    if(!fs.existsSync(dir))fs.mkdirSync(dir,{mode:0o700});
-    const s=fs.lstatSync(dir);
-    if(s.isSymbolicLink()||!s.isDirectory())throw Error('Unsafe receipts directory.');
-  }
-  const file=path.join(dir,id.toLowerCase()+'.json');
-  try{fs.writeFileSync(file,JSON.stringify({status:'reserved'}),{flag:'wx',mode:0o600})}
-  catch{throw Error('Cannot reserve request. Check existing CLI history before retrying.')}
-  return file;
-}
-
 function run(action,q={},live=false,view=false){
   if(!['doctor','models','send'].includes(action)||!q||Array.isArray(q)||typeof q!=='object'||
       Object.keys(q).some(k=>action!=='send'||!['requestId','task','model','cwd','thinking'].includes(k)))
     throw Error('Unsupported Doubao CLI action or parameters.');
   if(action==='send'&&(live!==true||!text(q.task)||q.task.length>12000||!text(q.model)||
-     !text(q.requestId)||!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(q.requestId)||
-     !text(q.cwd)||!path.isAbsolute(q.cwd)||!(/^[a-z]:[\\/]/i.test(q.cwd))))
+     !uuid(q.requestId)||!text(q.cwd)))
     throw Error('Require --cli-only --live, absolute local cwd, task, exact model ID and UUID requestId.');
-  const verify=action==='send'?guardDirectory(q.cwd):null;
+  const cwd=action==='send'?directory(q.cwd):null;
+  const verify=cwd&&guardDirectory(cwd);
   const info=check();
   if(action==='doctor')return info;
   if(!info.compatible)throw Error('Require the signed Doubao CLI 2.41.1 on Windows.');
@@ -129,8 +101,7 @@ function run(action,q={},live=false,view=false){
   if(!item||(q.thinking!==undefined&&!item.thinkingLevels.includes(q.thinking)))
     throw Error('Unsupported Doubao model or effort. Check models and obtain approval.');
   verify();
-  const cwd=fs.realpathSync.native(q.cwd);
-  const file=reserve(q.requestId);
+  const file=reserve('doubao',q.requestId);
   const args=['-C',cwd,'--model',item.id,...(q.thinking?['--effort',q.thinking]:[]),
       '--permission-mode','ask_always'];
   function confirm(raw){

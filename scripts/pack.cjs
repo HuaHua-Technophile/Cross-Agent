@@ -31,6 +31,7 @@ function standalone(root,name,stage){
     copy(root+'/scripts','standalone.cjs');
     copy(source,file);
     const extras=name==='codearts'?['codearts-tui.cjs','codearts-tui.py']:name==='doubao'?['doubao-desktop.cjs']:[];
+    if(drivers[name]!=='office-agents')extras.push('dispatch.cjs');
     for(const extra of extras){
       files.push(extra);
       copy(source,extra);
@@ -61,7 +62,9 @@ function assemble(root,stage){
       if(!/^(workbuddy-extension\/)?[a-zA-Z0-9._-]+$/.test(file)||file.includes('..'))throw Error('Unexpected package source');
       const target=path.join(destination,file);
       fs.mkdirSync(path.dirname(target),{recursive:true});
-      fs.copyFileSync(path.join(from,file),target,fs.constants.COPYFILE_EXCL);
+      // Ship the shared implementations inside each independently installable package.
+      const source=['environment.cjs','selection.cjs'].includes(file)?path.join(root,'packages','shared'):from;
+      fs.copyFileSync(path.join(source,file),target,fs.constants.COPYFILE_EXCL);
     }
     return pkg;
   }

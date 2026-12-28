@@ -54,14 +54,14 @@ Cross-brand Native Desktop Agent Interoperability Framework
 
 ## 📦 安装与卸载
 
-Windows 用户需要 Node.js 24.13+，WorkBuddy 另需 Python 3.11+ 和 PowerShell 7。目标客户端由用户自行安装和登录。v0.3.1 的 CLI 发布包已包含两款桌面适配器、豆包命令行入口和可选连接器。安装不修改客户端，不启动服务。
+Windows 用户需要 Node.js 24.13+，WorkBuddy 另需 Python 3.11+ 和 PowerShell 7。目标客户端由用户自行安装和登录。v0.3.2 的 CLI 发布包已包含两款桌面适配器、豆包命令行入口和可选连接器。安装不修改客户端，不启动服务。
 
 正式版和分支构建另提供 7 个独立产品包和 1 个 OpenAgents 连接器。按需下载同一次构建中的 `cross-agent-产品名-版本.tgz` 和校验清单。产品名为 `workbuddy`、`raccoon`、`doubao`、`codearts`、`trae-cn`、`qwenwork` 或 `astudio`。安装单个产品包即可运行对应的 `cross-agent-产品名 doctor`。实际调用前必须检查回执中的版本、授权和可用能力。详情见[独立安装和工作区接入](integrations/openagents/README.md)。
 
-主智能体从 [v0.3.1 发布页](https://github.com/HuaHua-Technophile/Cross-Agent/releases/tag/v0.3.1) 下载 `cross-agent-cli-0.3.1.tgz` 和 `SHA256SUMS.txt`，核验后在独立工具目录安装，避免修改业务项目。以下命令在该目录执行。
+主智能体从 [v0.3.2 发布页](https://github.com/HuaHua-Technophile/Cross-Agent/releases/tag/v0.3.2) 下载 `cross-agent-cli-0.3.2.tgz` 和 `SHA256SUMS.txt`，核验后在独立工具目录安装，避免修改业务项目。以下命令在该目录执行。
 
 ```powershell
-pnpm add --ignore-scripts ./cross-agent-cli-0.3.1.tgz
+pnpm add --ignore-scripts ./cross-agent-cli-0.3.2.tgz
 pnpm exec cross-agent guide
 pnpm exec cross-agent discover
 ```

@@ -4,8 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { parseArgs } = require('node:util');
-const uuid = (x) => typeof x === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
-const valid = (x) => typeof x === 'string' && x.trim() && !x.includes('\0');
+const {uuid,text:valid}=require('./dispatch.cjs');
 function parse(args) {
   const options = {
     batch: { type: 'boolean' },

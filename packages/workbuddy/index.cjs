@@ -53,9 +53,8 @@ function run(action,q={},live=false){
   const choice=select(data,q,q.sessionId?run('last',q):null);
   const {model}=choice;
   if(action==='resolve')return {...resolved,...choice};
-  if(!live||!q.task?.trim()||typeof q.requestId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(q.requestId))throw Error('Require --live, requestId and task');
+  if(!q.task?.trim()||typeof q.requestId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(q.requestId))throw Error('Require --live, requestId and task');
   if(Boolean(q.sessionId)!==Boolean(q.after)||(!q.sessionId&&!q.title?.trim()))throw Error('New title or sessionId + after required');
-  if(!setup.inspect().installed)throw Error('Install the extension and restart WorkBuddy once');
   const sid=q.sessionId||crypto.randomUUID();
   const args=['--live','workbuddy','--allow-model',...flags(choice),'--request-id',q.requestId,'--desktop-id',sid,'--project',target,
     ...(q.sessionId?['--after',q.after]:['--title',q.title])];

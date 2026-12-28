@@ -2,18 +2,12 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {spawn}=require('node:child_process');
 const {setTimeout:sleep}=require('node:timers/promises');
-const home=path.join(os.homedir(),'AppData','Local','Cross-Agent','oss-workbuddy');
+const {locations,inspect}=require('./provision.cjs');
+const {data:home}=locations();
 const keyfile=path.join(home,'private.pem');
-const src=path.join(__dirname,'workbuddy-extension');
-const ext=path.join(os.homedir(),'.workbuddy','extensions-dev','cross-agent-local');
 const exe=path.join(os.homedir(),'AppData','Local','Programs','WorkBuddy','versions','5.13.2','WorkBuddy-app.exe');
-const files=['extension.json','distribution.request.json','service.cjs','index.html','entry.js'];
-function installed(){
-  return files.every(f=>fs.readFileSync(path.join(ext,f)).equals(fs.readFileSync(path.join(src,f))))&&
-    fs.readFileSync(path.join(ext,'public.pem'),'utf8')===crypto.createPublicKey(fs.readFileSync(keyfile)).export({type:'spki',format:'pem'});
-}
 async function submit(packet){
-  if(!installed())throw Error('Extension files changed');
+  if(!inspect().installed)throw Error('Extension files changed');
   const nonce=crypto.randomUUID(),until=Date.now()+22000;
   const data=JSON.stringify({...packet,nonce,until});
   const sig=crypto.sign(null,Buffer.from(data),fs.readFileSync(keyfile)).toString('base64');
@@ -42,6 +36,6 @@ async function submit(packet){
   }
 }
 if(require.main===module){
-  if(process.argv[2]==='check')console.log(JSON.stringify({installed:installed()}));
+  if(process.argv[2]==='check')console.log(JSON.stringify(inspect()));
   else submit(process.argv[2]==='models'?{op:'models',sid:crypto.randomUUID(),requestId:crypto.randomUUID().replaceAll('-',''),cwd:__dirname,spaceId:null}:JSON.parse(fs.readFileSync(0,'utf8'))).then(r=>console.log(JSON.stringify(r))).catch(e=>{console.error(e.message);process.exitCode=1});
 }

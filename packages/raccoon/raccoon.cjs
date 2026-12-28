@@ -22,6 +22,7 @@ if(args.compat){
   return;
 }
 const store = require('./raccoon-store.cjs');
+const timeline = require('./raccoon-timeline.cjs');
 if(args.run!==undefined&&!args.recover)throw Error('--run requires --recover');
 if(args.after!==undefined && (!args.resume||!args.after))throw Error('--after requires --resume and the completed run ID');
 if(args.recover!==undefined){
@@ -66,15 +67,6 @@ if(args.doctor){
   process.exit();
 }
 if(args.models){console.log(JSON.stringify(require('./selection.cjs').policy('raccoon').describe(store.catalog())));process.exit(0)}
-function lookup(sid,connection){
-  const {db,repo}=connection||store.connect();
-  try {
-    if(!connection)db.exec('BEGIN');
-    const rows=db.prepare("select id from sessions where available=1 and chat_type='local_agent' and json_extract(payload_json,'$.clientBinding.acpSessionId')=? limit 2").all(sid);
-    if(rows.length!==1)throw Error('Desktop binding missing or ambiguous');
-    return repo.getSession(rows[0].id);
-  } finally {if(!connection)db.close();}
-}
 if(args.active){
   const {db}=store.connect();
   try{
@@ -92,7 +84,7 @@ if(args.active){
   process.exit(0);
 }
 if(args.watch!==undefined){
-  const s=lookup(args.watch);
+  const s=store.lookup(args.watch);
   const started=Date.now();
   let previous='';
   function poll(){
@@ -101,7 +93,7 @@ if(args.watch!==undefined){
       const {runId,content}=store.current(repo,s.id);
       if(!content || runId!==s.clientLastPromptRunId)throw Error('Turn changed or no longer available');
       const event={sessionId:args.watch,runId,status:content.status,progress:store.progress(content),updated:content.crossAgent?.updated,
-        tools:content.crossAgent?.tools,text:content.stages?.filter(x=>x.type==='generate').map(x=>x.content).join('')};
+        tools:content.crossAgent?.tools,text:content.stages==null?undefined:timeline.textOf(content.stages)};
       const line=JSON.stringify(event);
       if(line!==previous)console.log(line);
       previous=line;
@@ -118,7 +110,10 @@ if(args.inspect!==undefined || args.last!==undefined || args.progress!==undefine
   const {db,repo}=store.connect();
   try {
     db.exec('BEGIN');
-    const s=lookup(sid,{db,repo});
+    const s=store.lookup(sid,{db,repo});
+    let desktopWorkspaceEvidence='unconfirmed';
+    try{if(require('./raccoon-handoff.cjs').workspaceReady(s,store.projects()))desktopWorkspaceEvidence='selected-workspace';}
+    catch{} // An unreadable project registry cannot grant desktop access or hide a diagnostic.
     if(args.progress!==undefined){
       const message=repo.getMessagePage(s.id,1,0).messages.at(-1);
       const runId=s.clientLastPromptRunId;
@@ -131,8 +126,6 @@ if(args.inspect!==undefined || args.last!==undefined || args.progress!==undefine
       const progress=store.progress(content);
       progress.updated=Number.isSafeInteger(progress.updated)&&progress.updated>0?progress.updated:null;
       const status=['running','complete','error','interrupted','cancelled','paused','pending','cancelling'].includes(content.status)?content.status:'unknown';
-      let desktopWorkspaceEvidence='unconfirmed';
-      try{if(require('./raccoon-handoff.cjs').workspaceReady(s,store.projects()))desktopWorkspaceEvidence='selected-workspace';}catch{}
       db.exec('COMMIT');
       console.log(JSON.stringify({desktopId:s.id,sessionId:sid,runId,status,updated:progress.updated,progress,desktopWorkspaceEvidence,
         desktopReplayPaused:s.clientStoragePausedRunId===runId}));
@@ -167,21 +160,18 @@ if(args.inspect!==undefined || args.last!==undefined || args.progress!==undefine
         inputSha256=createHash('sha256').update(text,'utf8').digest('hex');
       }
     }
-    let desktopWorkspaceEvidence='unconfirmed';
-    try{if(require('./raccoon-handoff.cjs').workspaceReady(s,store.projects()))desktopWorkspaceEvidence='selected-workspace';}
-    catch{} // An unreadable project registry cannot grant desktop access or hide a diagnostic.
     console.log(JSON.stringify({desktopId:s.id,title:s.title,sessionId:sid,desktopWorkspaceEvidence,
       desktopReplayPaused:Boolean(run&&run===s.clientStoragePausedRunId),model:s.clientBinding.modelBinding.model,
       workspace:s.workspace_dir,contextWindow:s.clientBinding.modelBinding.contextWindow,thinking:live?.crossAgent?.thinking??null,messages:page.paging.total,positionInFirst100:position<0?null:position+1,
-      status:live?.status,progress:store.progress(live),tools:require('./raccoon-timeline.cjs').actualTools(live?.crossAgent?.tools),updated:live?.crossAgent?.updated,
-      partial:live?.status==='running'?live.stages.filter(x=>x.type==='generate').map(x=>x.content).join(''):undefined,
+      status:live?.status,progress:store.progress(live),tools:timeline.actualTools(live?.crossAgent?.tools),updated:live?.crossAgent?.updated,
+      partial:live?.status==='running'?timeline.textOf(live.stages):undefined,
       ...store.evidence(sid,run,s.clientBinding.modelBinding.model,{thinking:live?.crossAgent?.thinking,contextWindow:s.clientBinding.modelBinding.contextWindow}),answer,inputSha256},null,2));
   } finally {db.close();}
   process.exit(0);
 }
 if (!args.acp && !args.ask?.trim()) throw Error('Use --models, --inspect ACP_ID, --ask TEXT [--model ID] [--cwd DIR] [--title TITLE] [--resume ACP_ID], or --acp');
 const cwd=store.resolveTarget({project:args.project,cwd:args.cwd??(args.project===undefined?
-  (args.resume?lookup(args.resume).workspace_dir:process.cwd()):undefined)}).cwd;
+  (args.resume?store.lookup(args.resume).workspace_dir:process.cwd()):undefined)}).cwd;
 function newChoice(){
   return require('./selection.cjs').policy('raccoon').forSend(store.catalog(),{model:args.model,contextWindow,thinking:args.thinking});
 }
@@ -288,7 +278,7 @@ function reply(obj) {
   }
 }
 function resumeInfo(sid,dir){
-  const s=lookup(sid);
+  const s=store.lookup(sid);
   if(s.clientBinding.taskId!==s.id || s.workspace_dir.toLowerCase()!==dir.toLowerCase())throw Error('Session/workspace mismatch');
   if(args.model && s.clientBinding.modelBinding.model!==args.model)throw Error('Use original session model');
   store.checkHandoff(s);
@@ -391,7 +381,7 @@ function receive(obj){
   if(obj.method==='session/update'){
     const p=obj.params,u=p?.update,info=sessions.get(p?.sessionId),t=info?.turn;
     if(['tool_call','tool_call_update'].includes(u?.sessionUpdate)&&
-       require('./raccoon-timeline.cjs').telemetry(u.toolCallId))return;
+       timeline.telemetry(u.toolCallId))return;
     if(t && u){
       // Replay and late frames carrying an explicit foreign run must not enter this answer.
       if([p._meta?.turnId,p._meta?.turn_id,p._meta?.runId,u._meta?.turnId,u._meta?.turn_id,u._meta?.runId]
@@ -406,7 +396,7 @@ function receive(obj){
       }
       const tool=['tool_call','tool_call_update'].includes(u.sessionUpdate)&&u.toolCallId;
       if(tool){
-        const entry=require('./raccoon-timeline.cjs').capture(t,u);
+        const entry=timeline.capture(t,u);
         if(events&&entry){
           const state=entry.status||'unconfirmed';
           t.reported??=new Map();

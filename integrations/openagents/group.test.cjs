@@ -34,9 +34,16 @@ function fixture(t,mode='debate'){
 }
 
 test('parallel first round is independent and reuses separate native sessions',async t=>{
-  const {run,calls,messages}=fixture(t,'parallel');
+  const {run,calls,messages,options}=fixture(t,'parallel');
+  const remote=options.workspace;
+  let scans=0;
+  options.workspace=input=>{
+    if(input.action==='history')scans++;
+    return remote(input);
+  };
   assert.equal((await run()).status,'completed');
   assert.equal(messages.length,5);
+  assert.equal(scans,11); // One preflight, two rounds and two reads per publication.
   assert.doesNotMatch(calls[1].task,/answer-1/);
   assert.match(calls[2].task,/answer-2/);
   assert.notEqual(calls[2].sessionId,calls[3].sessionId);

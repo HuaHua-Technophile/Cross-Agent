@@ -20,6 +20,7 @@ test('native tarballs use only the assembled file list even if pnpm auto-include
     for(const extra of ['README.private','LICENSE.local'])
       fs.writeFileSync(path.join(temp.path,folder,extra),'local fixture');
   }
+  fs.cpSync(path.join(root,'packages/shared'),path.join(temp.path,'packages/shared'),{recursive:true});
   const dir='integrations/openagents';
   fs.mkdirSync(path.join(temp.path,dir),{recursive:true});
   for(const file of fs.readdirSync(path.join(root,dir)).filter(f=>f.endsWith('.cjs')&&!f.endsWith('.test.cjs')))
@@ -29,6 +30,8 @@ test('native tarballs use only the assembled file list even if pnpm auto-include
   for(const name of ['raccoon','workbuddy']){
     const cwd=stagePath(stage,name);
     assert.equal(cwd,path.join(stage,'adapters',name));
+    for(const file of ['selection.cjs','environment.cjs'])
+      assert.deepEqual(fs.readFileSync(path.join(cwd,file)),fs.readFileSync(path.join(root,'packages/shared',file)));
     const pkg=require(path.join(cwd,'package.json'));
     const members=['package.json',...pkg.files].map(f=>'package/'+f);
     const read=f=>fs.readFileSync(path.join(cwd,f.slice(8)));

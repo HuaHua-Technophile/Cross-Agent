@@ -65,6 +65,11 @@ test('only local approval fields can shape the live call and retries retain the 
 test('match the exact workspace, thread, event, sender and text across pages', async () => {
   const read = async ({after}) => after === 'page2' ? history : {...history,messages:[],next:'page2'};
   await verify(reviewed, env, read);
+  const reply = {eventId:'reply',sender:'agent',text:'ok'};
+  const split = async ({after}) => after ? history : {...history,messages:[{...reply,id:reply.eventId}],next:'page2'};
+  await verify(reviewed, env, split, [reply]);
+  await assert.rejects(verify(reviewed, env, read, [reply]), /missing/);
+  await assert.rejects(verify(reviewed, env, split, [reply,reply]), /Ambiguous/);
   for (const key of Object.keys(reviewed)) {
     await assert.rejects(verify({...reviewed,[key]:'other'},env,read));
   }

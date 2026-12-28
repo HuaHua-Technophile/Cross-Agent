@@ -27,9 +27,7 @@ module.exports=function adapter(product,invoke,tui){
       return invoke(action,read(),true,true).then(row=>console.log(JSON.stringify(row)))
         .catch(error=>{console.error(error.message);process.exitCode=1});
     }else if(action==='send'&&flags.length===2&&flags.includes('--live')&&flags.includes('--cli-only')){
-      let args;
-      try{args=JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,''))}catch{throw Error('Expected one JSON task')}
-      result=run(action,args,true);
+      result=run(action,read(),true);
     }else if(action==='models'&&product==='codearts'&&flags.length===2&&flags[0]==='--cwd'){
       result=run(action,{cwd:flags[1]});
     }else if(!flags.length&&['doctor','models'].includes(action))result=run(action);

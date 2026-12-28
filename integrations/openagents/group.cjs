@@ -69,13 +69,25 @@ async function discuss(input, directory, options={}) {
   let used=0, spent=0;
   const journal=data=>fs.appendFileSync(path.join(folder,'events.jsonl'),JSON.stringify(data)+'\n',{mode:0o600});
   const stopped=()=>fs.existsSync(stop)?'stopped':now()>=deadline?'timeout':null;
+  const sender='openagents:cross-agent';
+  const format=({agent,round,text})=>'['+agent+' · '+round+'] '+text;
   async function checkHistory(){
     stage='verify-history';
-    await verify(q,env,remote);
-    for(const item of entries.slice(-4)){
-      await verify({workspaceId:q.workspaceId,thread:q.thread,eventId:item.messageId,
-        sender:'openagents:cross-agent',text:'['+item.agent+' · '+item.round+'] '+item.text},env,remote);
-    }
+    await verify(q,env,remote,entries.slice(-4).map(item=>({eventId:item.messageId,sender,text:format(item)})));
+  }
+  async function publish(agent,text){
+    await checkHistory();
+    requireActive();
+    const requestId=randomUUID();
+    stage='publish';
+    journal({status:'publishing',requestId,agent});
+    const ack=await remote({action:'reply',thread:q.thread,text,requestId},env);
+    if (ack.thread!==q.thread || ack.workspaceId!==q.workspaceId || !ack.messageId) throw Error('Reply mismatch');
+    stage='verify-reply';
+    await verify({workspaceId:q.workspaceId,thread:q.thread,eventId:ack.messageId,text,sender},env,remote);
+    if(agent==='chair')journal({status:'chair-published',messageId:ack.messageId});
+    else journal({status:'published',requestId,messageId:ack.messageId});
+    return ack.messageId;
   }
   const report=status=>({status,thread:q.thread,used,spent,entries,stopFile:stop});
   if(stopped())return report(stopped());
@@ -144,19 +156,7 @@ async function discuss(input, directory, options={}) {
     for (const {value:item} of results) {
       if (stopped()) return stopped();
       if (q.mode==='free' && item.text==='PASS') continue;
-      await checkHistory();
-      requireActive();
-      const requestId=randomUUID();
-      const text='['+item.agent+' · '+round+'] '+item.text;
-      journal({status:'publishing',requestId,agent:item.agent});
-      stage='publish';
-      const ack=await remote({action:'reply',thread:q.thread,text,requestId},env);
-      if (ack.thread!==q.thread || ack.workspaceId!==q.workspaceId || !ack.messageId) throw Error('Reply mismatch');
-      stage='verify-reply';
-      const sender='openagents:cross-agent';
-      await verify({workspaceId:q.workspaceId,thread:q.thread,eventId:ack.messageId,text,sender},env,remote);
-      journal({status:'published',requestId,messageId:ack.messageId});
-      entries.push({...item,messageId:ack.messageId});
+      entries.push({...item,messageId:await publish(item.agent,format(item))});
     }
     return stopped();
   }
@@ -177,18 +177,7 @@ async function discuss(input, directory, options={}) {
       stage='chair';
       const verdict=await options.chair(structuredClone(entries));
       if(typeof verdict!=='string'||!verdict.trim()||verdict.length>1600)throw Error('Invalid verdict');
-      await checkHistory();
-      requireActive();
-      const text='[chair] '+verdict.trim();
-      stage='publish';
-      const requestId=randomUUID();
-      journal({status:'publishing',requestId,agent:'chair'});
-      const ack=await remote({action:'reply',thread:q.thread,text,requestId},env);
-      if (ack.thread!==q.thread || ack.workspaceId!==q.workspaceId || !ack.messageId) throw Error('Chair reply mismatch');
-      stage='verify-reply';
-      await verify({workspaceId:q.workspaceId,thread:q.thread,eventId:ack.messageId,text,
-        sender:'openagents:cross-agent'},env,remote);
-      journal({status:'chair-published',messageId:ack.messageId});
+      await publish('chair','[chair] '+verdict.trim());
       return finish(stopped()||'completed');
     }
     return finish(stopped()||(q.mode==='chair'?'awaiting-chair':'completed'));

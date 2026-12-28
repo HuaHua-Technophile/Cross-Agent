@@ -8,8 +8,7 @@ const {statSync,realpathSync}=require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 
-const text = x => typeof x === 'string' && x.trim().length > 0 && !x.includes('\0');
-const uuid = x => text(x) && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
+const {uuid,text}=require('./dispatch.cjs');
 const turn = (name,id) => name === 'workbuddy' ? text(id) && /^[a-f0-9]{32}$/.test(id) : uuid(id);
 const supported = name => name === 'workbuddy' || name === 'raccoon';
 const sameDirectory = (a,b) => text(a) && path.isAbsolute(a) && !path.relative(a,b);
@@ -17,19 +16,7 @@ function requireState(ok, message) {
   if (!ok) throw Error(message);
 }
 
-function environment() {
-  const env = {PYTHONDONTWRITEBYTECODE:'1', PYTHONIOENCODING:'utf-8'};
-  for (const k of ['SystemRoot','SystemDrive','WINDIR','COMSPEC','TEMP','TMP','PATH','PATHEXT',
-    'USERPROFILE','HOMEDRIVE','HOMEPATH','USERDOMAIN','USERNAME','LOCALAPPDATA','APPDATA',
-    'ProgramFiles','ProgramW6432','ProgramFiles(x86)','ProgramData','AllUsersProfile',
-    'PROCESSOR_ARCHITECTURE','COMPUTERNAME','SESSIONNAME','PUBLIC']) {
-    if (process.env[k]) env[k] = process.env[k];
-  }
-  // WorkBuddy's Python helper invokes Node by name. Prefer this same runtime
-  // even when the operator launched it by an absolute path outside PATH.
-  env.PATH=[path.dirname(process.execPath),env.PATH].filter(Boolean).join(path.delimiter);
-  return env;
-}
+const environment=require('./environment.cjs');
 
 function json(exe, args, cwd, timeout, input='') {
   return new Promise((resolve,reject) => {

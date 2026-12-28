@@ -4,10 +4,9 @@
 const {randomUUID,createHash}=require('node:crypto');
 const fs=require('node:fs'),path=require('node:path');
 const names=['workbuddy','raccoon','codex'];
-const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
+const {isId,isThread}=require('./workspace.cjs');
 const digest=(...values)=>createHash('sha256').update(JSON.stringify(values)).digest('hex');
-const channel=s=>typeof s==='string'&&/^(?:channel|session)-[a-zA-Z0-9-]{4,64}$/.test(s);
-const clean=e=>e?.type==='workspace.message.posted' && uuid(e.id) &&
+const clean=e=>e?.type==='workspace.message.posted' && isId(e.id) &&
   !e.metadata?.recalled && !e.metadata?.loop_guard && !e.metadata?.system_notice &&
   !e.metadata?.ca_request && !e.metadata?.ca_run && !e.metadata?.edited &&
   !e.payload?.attachments?.length && (e.payload?.message_type??'chat')==='chat' &&
@@ -19,7 +18,7 @@ function admit(e,owner){
      e.payload.sender_id!==owner||(e.payload.sender_email && e.payload.sender_email!==owner)||
      typeof e.target!=='string'||!e.target.startsWith('channel/')||e.payload.content.length>3200)return;
   const ch=e.target.slice(8),text=e.payload.content.trim();
-  if(!channel(ch))return;
+  if(!isThread(ch))return;
   if(stop.test(text))return {ch,stop:true};
   const leading=text.match(/^(?:@(workbuddy|raccoon|codex)(?![a-zA-Z0-9_+@-])\s*)+/)?.[0];
   const to=e.metadata?.target_agents;
@@ -43,7 +42,7 @@ function decode(answer,allowed){
 }
 
 function createRoom({owner,workspaceId,root,reservationRoot=root,requestFor,client,token,run,readChannel,now=Date.now,limit=6}){
-  if(!owner||!uuid(workspaceId)||!token||!Number.isInteger(limit)||limit<1||limit>6)throw Error('Check operator and limits');
+  if(!owner||!isId(workspaceId)||!token||!Number.isInteger(limit)||limit<1||limit>6)throw Error('Check operator and limits');
   fs.mkdirSync(root,{recursive:true,mode:0o700});
   const clients={},sessions={},busy={},pending={},epochs=new Map();
   let closed=false,tail=Promise.resolve(),depth=0;
@@ -111,7 +110,7 @@ function createRoom({owner,workspaceId,root,reservationRoot=root,requestFor,clie
           nextChoices.length?'可自主选择下一位补充、质疑或总结。优先邀请本轮还没发言的成员。最后单独一行写 NEXT:成员名 或 NEXT:STOP。可选 '+nextChoices.join('、')+'。议题已解决时结束。':'请只给出你的发言，无须转发。',
           JSON.stringify({recent,topic:text,discussion:transcript.map(x=>({from:x.agent,text:x.text.slice(0,800)}))})].join('\n');
         const requestId=requestFor&&counts[n]===1 ? requestFor(n,plan,rootId) : randomUUID();
-        if(!uuid(requestId))throw Error('Invalid request reservation');
+        if(!isId(requestId))throw Error('Invalid request reservation');
         phase='execute';busy[n]=ch;await pulse(n);assertActive();
         const record=data=>{
           const tmp=statePath+'.tmp';
@@ -167,10 +166,10 @@ function createRoom({owner,workspaceId,root,reservationRoot=root,requestFor,clie
   function accept(event){
     const e=structuredClone(event),plan=admit(e,owner);
     if(closed)return false;
-    if(e?.type==='workspace.agent.control'&&uuid(e.id)&&e.payload?.action==='stop'&&
+    if(e?.type==='workspace.agent.control'&&isId(e.id)&&e.payload?.action==='stop'&&
        [owner,'user'].some(id=>e.source==='human:'+id)&&names.some(n=>e.target==='openagents:'+n)){
       const ch=e.payload.channel;
-      if(ch&&!channel(ch))return false;
+      if(ch&&!isThread(ch))return false;
       for(const key of (ch?[ch]:epochs.keys()))epochs.set(key,(epochs.get(key)||0)+1);
       journal({rootId:e.id,phase:'stop'});
       return true;

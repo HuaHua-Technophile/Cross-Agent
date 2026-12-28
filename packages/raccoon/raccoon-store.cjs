@@ -5,7 +5,7 @@ const {homedir} = require('node:os');
 const {randomUUID} = require('node:crypto');
 const {DatabaseSync,backup} = require('node:sqlite');
 const {isBuiltin} = require('node:module');
-
+const timeline = require('./raccoon-timeline.cjs');
 
 const root = path.join(process.env.ProgramFiles,'@raccoonoffice-desktop','resources');
 const home = path.join(homedir(),'.office-raccoon');
@@ -179,7 +179,7 @@ function progress(content){
   }
   const p={source:'external-acp',total:0,completed:0,failed:0,cancelled:0,running:0,unknown:0,
     updated,owner,lastTool:null};
-  for(const tool of require('./raccoon-timeline.cjs').actualTools(Array.isArray(tools)?tools:[])){
+  for(const tool of timeline.actualTools(Array.isArray(tools)?tools:[])){
     p.total++;
     p.lastTool=toolState(tool,active&&owner==='alive');
     p[p.lastTool.status]++;
@@ -190,7 +190,6 @@ module.exports.progress=progress;
 
 function responseBody(turn,status,now){
   const crossAgent={thinking:turn.thinking,owner:process.pid,tools:turn.tools||[],updated:now};
-  const timeline=require('./raccoon-timeline.cjs');
   const p=progress({status,crossAgent});
   const summary=crossAgent.tools.length||status!=='complete'?
     'Cross-Agent ACP · '+status+' · '+new Date(now).toISOString()+
@@ -231,7 +230,7 @@ function checkWorkspace(s,entries){
 function continuationSeed(repo,s) {
   if(!s?.clientBinding?.continuationSupported)return;
   const page=repo.getMessagePage(s.id,12,0);
-  const messages=history(require('./raccoon-timeline.cjs').seedPage(page));
+  const messages=history(timeline.seedPage(page));
   if(messages.at(-1)?.replyPending)throw Error('Desktop reply pending');
   const seed=continuation.buildLocalAgentSessionContinuation({
     productSessionId:logId(s.clientBinding.acpSessionId||s.id),messages
@@ -280,7 +279,7 @@ function checkpoint(info,turn,status='running',file=database) {
   if(status==='complete'&&turn.tools?.length){
     // A verified log adds native tool names and durations. If unavailable, use
     // real-time ACP offsets. Never replace the caller's text with log contents.
-    try{turn.timeline=require('./raccoon-timeline.cjs').replay(agentHome,{
+    try{turn.timeline=timeline.replay(agentHome,{
       sid:info.sid,run:turn.run,tools:turn.tools,output:turn.output})}catch{delete turn.timeline}
   }
   const {db,repo}=connect(file,false);
@@ -299,7 +298,7 @@ function checkpoint(info,turn,status='running',file=database) {
       if(status==='running')return;
       const page=repo.getMessagePage(info.id,2,0);
       const saved=current(repo,info.id);
-      const text=saved.content?.stages?.filter(x=>x.type==='generate').map(x=>x.content).join('');
+      const text=saved.content?.stages==null?undefined:timeline.textOf(saved.content.stages);
       if(page.messages.length!==2||saved.content?.status!==status||text!==turn.output||
          !page.messages[0]?.contents?.some(x=>x.content===turn.input))
         throw Error('Desktop history readback failed');
@@ -308,14 +307,23 @@ function checkpoint(info,turn,status='running',file=database) {
     });
   }finally{db.close();}
 }
+function lookup(sid,connection){
+  const {db,repo}=connection||connect();
+  try {
+    if(!connection)db.exec('BEGIN');
+    const rows=db.prepare("select id from sessions where available=1 and chat_type='local_agent' and json_extract(payload_json,'$.clientBinding.acpSessionId')=? limit 2").all(sid);
+    if(rows.length!==1)throw Error('Desktop binding missing or ambiguous');
+    const session=repo.getSession(rows[0].id);
+    if(session?.id!==rows[0].id||session.clientBinding?.acpSessionId!==sid)throw Error('Desktop binding changed');
+    return session;
+  } finally {if(!connection)db.close();}
+}
 function recover(sid,runId){
   const {db,repo}=connect(database,false);
   try{
     return repo.transaction(()=>{
-      const rows=db.prepare("select id from sessions where available=1 and chat_type='local_agent' and json_extract(payload_json,'$.clientBinding.acpSessionId')=? limit 2").all(sid);
-      if(rows.length!==1)throw Error('Missing or ambiguous session');
-      const id=rows[0].id;
-      const session=repo.getSession(id);
+      const session=lookup(sid,{db,repo});
+      const id=session.id;
       checkHandoff(session);
       const last=current(repo,id);
       const pid=last.content?.crossAgent?.owner;
@@ -326,7 +334,7 @@ function recover(sid,runId){
       catch(e){if(e.code!=='ESRCH')throw e;}
       if(runtimeEvidence(sid,runId,true).writerProbe==='busy')throw Error('Native writer is still active');
       const content=responseBody({thinking:last.content.crossAgent.thinking,tools:last.content.crossAgent.tools,
-        start:last.content.startedAt,output:last.content.stages.filter(x=>x.type==='generate').map(x=>x.content).join('')},
+        start:last.content.startedAt,output:timeline.textOf(last.content.stages)},
         'interrupted',Date.now());
       content.crossAgent.owner=pid;
       if(!repo.updateAssistantByRunId(id,runId,{content}).changed)throw Error('Recovery failed');
@@ -335,7 +343,7 @@ function recover(sid,runId){
   }finally{db.close();}
 }
 module.exports.saveTurn=(info,turn,file)=>{beginTurn(info,turn,file);return checkpoint(info,turn,'complete',file)};
-Object.assign(module.exports,{beginTurn,checkpoint,current,recover,checkHandoff,checkWorkspace});
+Object.assign(module.exports,{beginTurn,checkpoint,current,lookup,recover,checkHandoff,checkWorkspace});
 
 // Read only the header of unrelated sessions. Never emit prompts, tool payloads or traces.
 // Windows mandatory byte-range locks block even reads. Never create, unlock or

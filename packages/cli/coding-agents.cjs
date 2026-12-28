@@ -17,9 +17,8 @@ const products={
   codearts:{parts:['.codeartsdoer','installers','bin','codearts.exe'],
     publisher:'Huawei Technologies Co., Ltd.',version:'26.12.7',versionLine:/^(\d+\.\d+\.\d+)$/}
 };
-const uid=x=>typeof x==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
+const {uuid,text:valid,directory,guardDirectory,reserve}=require('./dispatch.cjs');
 const token=x=>typeof x==='string'&&/^[a-z0-9][a-z0-9._-]{0,127}$/i.test(x)&&!/^auto$/i.test(x);
-const valid=x=>typeof x==='string'&&x.trim()&&!x.includes('\0');
 const evidence=(agent)=>({agent,route:'cli-only',source:'official-cli',desktopVerified:false,nativeDesktopOwned:false});
 function invoke(exe,args,cwd,input='',timeout=30000){
   return cp.spawnSync(exe,args,{cwd,input,encoding:'utf8',windowsHide:true,shell:false,env:environment(),
@@ -50,24 +49,6 @@ function status(name,exe){
     return {...s,compatible:true,dispatchSupported:name==='trae-cn',sessionReady:null,
       ...(name==='codearts'?{reason:'catalog-only'}:{sandbox:'read-only'})};
   }catch{return {...s,reason:'identity-unverified'}}
-}
-function directory(cwd){
-  if(!valid(cwd)||!/^[a-z]:[\\/]/i.test(cwd)||!path.isAbsolute(cwd))throw Error('Require an absolute local directory.');
-  try{
-    const actual=fs.realpathSync.native(cwd);
-    if(path.relative(cwd,actual)||!fs.statSync(actual).isDirectory())throw Error();
-    return actual;
-  }catch{throw Error('Require an existing physical directory.')}
-}
-function guardDirectory(cwd){
-  let before;
-  try{before=fs.statSync(cwd,{bigint:true})}catch{throw Error('Cannot verify working directory.')}
-  return ()=>{
-    try{
-      const current=fs.statSync(cwd,{bigint:true});
-      if(directory(cwd)!==cwd||before.dev!==current.dev||before.ino!==current.ino)throw Error();
-    }catch{throw Error('Directory changed. No dispatch.')}
-  };
 }
 function reason(r){
   const raw=String(r.stderr||'')+'\n'+String(r.stdout||'');
@@ -173,19 +154,6 @@ function catalog(name,exe,cwd){
     return {...base,items,catalogVerified:true};
   }catch{return {...base,reason:'unrecognized-catalog'}}
 }
-function reserve(requestId){
-  let folder=os.homedir();
-  try{
-    for(const part of ['AppData','Local','Cross-Agent','oss-trae-cn','receipts']){
-      folder=path.join(folder,part);
-      if(!fs.existsSync(folder))fs.mkdirSync(folder,{mode:0o700});
-      const stat=fs.lstatSync(folder);
-      if(!stat.isDirectory()||stat.isSymbolicLink())throw Error();
-    }
-    fs.writeFileSync(path.join(folder,requestId.toLowerCase()+'.json'),JSON.stringify({status:'reserved'}),{mode:0o600,flag:'wx'});
-  }catch{throw Error('Cannot reserve request ID. Inspect the original task before retrying.')}
-}
-
 // Only a signed CLI that can create and close an isolated ACP session may receive a task.
 // This subprocess has no prompt. It denies reverse requests and never changes trust.
 async function probeAcp(model){
@@ -249,7 +217,7 @@ function checkTransport(child,model){
           rpc(2,'session/new',{cwd:process.cwd(),mcpServers:[]});
         }else if(m.id===2){
           const {sessionId,configOptions}=m.result;
-          if(!uid(sessionId))return stop();
+          if(!uuid(sessionId))return stop();
           session=sessionId;
           const options=Array.isArray(configOptions)?configOptions.filter(x=>x?.id==='model'):[];
           matching=options.length===1&&options[0].currentValue===model;
@@ -282,7 +250,7 @@ function preflight(model,cwd){
 function output(events,answer,model){
   const records=events.trim().split(/\r?\n/).map(s=>JSON.parse(s));
   const first=records[0];
-  if(first.type!=='thread.started'||!uid(first.thread_id)||records[1]?.type!=='turn.started'||
+  if(first.type!=='thread.started'||!uuid(first.thread_id)||records[1]?.type!=='turn.started'||
     records.at(-1)?.type!=='turn.completed')throw Error();
   let last,turnId;
   const done=new Set(),active=new Map();
@@ -328,7 +296,7 @@ function run(action,name,q={},live=false){
   if(!Object.hasOwn(products,name)||!['doctor','models','send'].includes(action)||
     !q||typeof q!=='object'||Array.isArray(q)||Object.keys(q).some(k=>!keys.includes(k)))
     throw Error('Unsupported coding CLI action or fields.');
-  if(send&&(name!=='trae-cn'||live!==true||!uid(q.requestId)||!token(q.model)||
+  if(send&&(name!=='trae-cn'||live!==true||!uuid(q.requestId)||!token(q.model)||
     !valid(q.task)||q.task.length>12000||q.task.trimStart().startsWith('/')||!q.cwd))
     throw Error('TRAE requires --cli-only --live, an absolute directory, UUID requestId, exact model and plain task.');
   const cwd=q.cwd===undefined?os.tmpdir():directory(q.cwd);
@@ -351,7 +319,7 @@ function run(action,name,q={},live=false){
   const guard=preflight(q.model,cwd);
   if(!guard.sessionReady)throw Error('TRAE ACP '+guard.reason+'. No prompt sent.');
   verify();
-  reserve(q.requestId);
+  reserve(name,q.requestId);
   let failure='unconfirmed';
   try{
     // Windows TEMP may use an 8.3 alias. Resolve the trusted parent before

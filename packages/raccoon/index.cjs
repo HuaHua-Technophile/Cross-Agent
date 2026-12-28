@@ -30,7 +30,7 @@ const {policy,flags}=require('./selection.cjs');
 const preferences=policy('raccoon');
 function run(action,q={},live=false,events){
   if(action==='forget')return preferences.forget();
-  if(action==='models')return preferences.describe(catalog());
+  if(action==='models')return catalog();
   if(action==='configure')return preferences.configure(catalog(),q);
   if(action==='send'&&!q.sessionId&&live&&!preferences.saved())throw Error('SETUP_REQUIRED: configure this adapter first');
   if(action==='send'&&!live)throw Error('Require --live');
@@ -85,12 +85,10 @@ function run(action,q={},live=false,events){
   const choice=select(data,q,prior);
   const target=invoke(['--resolve',...ref,...flags(choice)]);
   if(action==='resolve')return {...target,selectionSource:choice.selectionSource};
-  if(!live||!q.task?.trim()||!(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(q.requestId)))
-    throw Error('Require --live, UUID requestId and task');
+  if(!q.task?.trim())throw Error('Require --live, UUID requestId and task');
+  const record=receiptFile(q.requestId);
   if(Boolean(q.sessionId)!==Boolean(q.after)||(!q.sessionId&&!q.title?.trim()))throw Error('New title or sessionId + after required');
-  const dir=path.join(os.homedir(),'AppData','Local','Cross-Agent','oss-raccoon','receipts');
-  fs.mkdirSync(dir,{recursive:true,mode:0o700});
-  const record=path.join(dir,q.requestId.toLowerCase()+'.json');
+  fs.mkdirSync(path.dirname(record),{recursive:true,mode:0o700});
   fs.writeFileSync(record,JSON.stringify({status:'reserved'}),{flag:'wx',mode:0o600});
   const args=['--cwd',target.cwd,...flags(choice),'--timeout',String(turnSeconds),'--ask','-',...(q.sessionId?['--resume',q.sessionId,'--after',q.after]:['--title',q.title])];
   const reply=invoke(args,q.task,q.requestId,events);

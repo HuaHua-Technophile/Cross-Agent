@@ -15,11 +15,10 @@ function connector(action,name,q={},live=false){
 const fields=['task','title','project','cwd','sessionId','after','requestId','model','thinking','contextWindow','remember','confirmed'];
 function load(name){
   if(!products.includes(name))throw Error('Choose workbuddy or raccoon');
-  return require(require('./discovery.cjs').componentPath(name));
+  return require(discovery.componentPath(name));
 }
-function discover(){
-  return require('./discovery.cjs').discover();
-}
+const discovery=require('./discovery.cjs');
+const {uuid}=require('./dispatch.cjs');
 function wake(agent){
   if(!products.includes(agent))throw Error('Unsupported wake target');
   const r=require('node:child_process').spawnSync(process.execPath,[path.join(__dirname,'desktop.cjs'),agent],
@@ -39,7 +38,7 @@ function extension(agent,action,flag){
 function integration(command,args){
   const allowed=['check','listen','workspace','consumer','group'];
   if(!allowed.includes(command))throw Error('Choose check, listen, workspace, consumer or group.');
-  const file=require('./discovery.cjs').componentPath('openagents');
+  const file=discovery.componentPath('openagents');
   require(file).main([command,...args]);
 }
 function execute(action,name,q={},live=false,events){
@@ -54,12 +53,11 @@ function execute(action,name,q={},live=false,events){
     throw Error('Progress accepts a Raccoon session, optional current run ID and directory.');
   const adapter=load(name);
   if(action==='send'){
-    if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(q.requestId)||
+    if(!uuid(q.requestId)||
        (q.cwd!==undefined)===(q.project!==undefined)||q.cwd!==undefined&&(!path.isAbsolute(q.cwd)||!fs.statSync(q.cwd).isDirectory()))
       throw Error('Require a UUID requestId and one absolute directory or project.');
-    const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-    if(q.project?.startsWith('-')||q.sessionId&&(!uuid.test(q.sessionId)||
-      !(name==='workbuddy'?/^[0-9a-f]{32}$/:uuid).test(q.after)))throw Error('Invalid project or native turn.');
+    if(q.project?.startsWith('-')||q.sessionId&&(!uuid(q.sessionId)||
+      !(name==='workbuddy'?/^[0-9a-f]{32}$/.test(q.after):uuid(q.after))))throw Error('Invalid project or native turn.');
     // A cold launch can take tens of seconds. Pin the directory through wake
     // rather than trusting that its spelling still designates the same project.
     const before=q.cwd&&fs.statSync(q.cwd,{bigint:true});
@@ -134,7 +132,7 @@ function server({live=false,cwd,identity,cliOnly=false}={},schedule){
         if(schedule&&schedule(msg,tool.name,agent))return;
         let result;
         switch(tool.name){
-          case 'cross_agent_discover': result=discover(); break;
+          case 'cross_agent_discover': result=discovery.discover(); break;
           case 'cross_agent_wake': result=wake(agent); break;
           case 'cross_agent_doctor': result=execute('doctor',agent); break;
           case 'cross_agent_models': result=execute('models',agent); break;
@@ -182,7 +180,7 @@ async function wizard(agent){
     console.log(JSON.stringify(execute('configure',agent,{...choice,confirmed:true})));
   }finally{rl.close()}
 }
-function main(argv){
+async function main(argv){
   const [action,agent,flag]=argv;
   if(!action||action==='--help')return console.log('cross-agent run raccoon --live (--project NAME | --cwd DIR) [--stream-text | --approved-auto-restart [--monitor-seconds N] [--batch | --session]] (UTF-8 stdin)\ncross-agent discover | guide | progress raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao|trae-cn|codearts|qwenwork|astudio\ncross-agent send doubao --cli-only --live [--desktop-view]\ncross-agent send trae-cn --cli-only --live\ncross-agent doctor|models|probe codearts --tui (JSON stdin)\ncross-agent send codearts --tui --cli-only --live (JSON stdin)\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH [--allow-cli-only]]\ncross-agent openagents check|listen|workspace|consumer|group');
   const print=value=>console.log(JSON.stringify(value));
@@ -192,15 +190,15 @@ function main(argv){
     const opts=pc.parse(args);
     if(process.stdin.isTTY)throw Error('Pipe the task as UTF-8 text to stdin');
     if(opts.session)return load('raccoon').runSession(opts,process.stdin,row=>print({event:'result',...row}))
-      .then(print).catch(error=>{console.error(error.message);process.exitCode=1});
+      .then(print);
     const text=fs.readFileSync(0,'utf8');
     const emit=event=>console.error(JSON.stringify(event));
     return (opts['approved-auto-restart']?pc.runNative(args,text,load('raccoon').runNative,emit):pc.run(args,text,execute,emit))
-      .then(print).catch(error=>{console.error(error.message);process.exitCode=1});
+      .then(print);
   }
   if(action==='--version'&&argv.length===1)return console.log(version);
   if(action==='guide'&&argv.length===1)return console.log(fs.readFileSync(path.join(__dirname,'AGENTS.md'),'utf8'));
-  if(action==='discover'&&argv.length===1)return print(discover());
+  if(action==='discover'&&argv.length===1)return print(discovery.discover());
   if(action==='wake'&&argv.length===3&&flag==='--live')return print(wake(agent));
   if(action==='extension'&&argv.length===4)return print(extension(agent,flag,argv[3]));
   if(action==='openagents')return integration(agent,argv.slice(2));
@@ -210,14 +208,14 @@ function main(argv){
   };
   if(other.includes(agent)){
     if(agent==='doubao'&&action==='send'&&argv.length===5&&['--cli-only','--live','--desktop-view'].every(k=>argv.includes(k)))
-      return require('./doubao.cjs').run('send',input(),true,true).then(print).catch(error=>{console.error(error.message);process.exitCode=1});
+      return require('./doubao.cjs').run('send',input(),true,true).then(print);
     if(agent==='codearts'&&flag==='--tui'&&((['doctor','models','probe'].includes(action)&&argv.length===3)||
        (action==='send'&&argv.length===5&&argv.includes('--live')&&argv.includes('--cli-only'))))
       return print(require('./codearts-tui.cjs').run(action,input(),action==='send'));
     if(['doctor','models'].includes(action)&&argv.length===2)return print(connector(action,agent));
     if(action==='models'&&agent==='codearts'&&argv.length===4&&flag==='--cwd')
       return print(connector(action,agent,{cwd:argv[3]}));
-    if(action==='send'&&['doubao','trae-cn'].includes(agent)&&argv.length===4&&new Set(argv.slice(2)).size===2&&argv.includes('--live')&&argv.includes('--cli-only'))
+    if(action==='send'&&['doubao','trae-cn'].includes(agent)&&argv.length===4&&argv.includes('--live')&&argv.includes('--cli-only'))
       return print(connector(action,agent,input(),true));
     throw Error('Unsupported route or missing --cli-only --live');
   }
@@ -260,17 +258,18 @@ function main(argv){
     return;
   }
   if(argv.length>3||flag&&flag!=='--live')throw Error('Unexpected arguments');
-  if(action==='configure'&&process.stdin.isTTY)return wizard(agent).catch(e=>{console.error(e.message);process.exitCode=1});
+  if(action==='configure'&&process.stdin.isTTY)return wizard(agent);
   const data=['configure','resolve','send','last','progress'].includes(action)?input():{};
   console.log(JSON.stringify(execute(action,agent,data,flag==='--live')));
 }
+function fail(e){console.error(e.message);process.exitCode=1}
 if(require.main===module)try{
   const {isMainThread,parentPort,workerData}=require('node:worker_threads');
-  if(isMainThread)main(process.argv.slice(2));
+  if(isMainThread)main(process.argv.slice(2)).catch(fail);
   else{
     const {msg,cwd,dev,ino}=workerData;
     const handle=server({live:true,cwd,identity:{dev,ino}});
     parentPort.postMessage(handle(msg));
   }
-}catch(e){console.error(e.message);process.exitCode=1}
+}catch(e){fail(e)}
 module.exports={execute,server};

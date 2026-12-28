@@ -8,6 +8,7 @@ const {createHash} = require('node:crypto');
 const {spawn} = require('node:child_process');
 const {createInterface} = require('node:readline');
 
+const workspaceApi = require('./workspace.cjs');
 const {hostPath} = require('./host-path.cjs');
 const protocolVersion = '2025-06-18';
 const string = value => typeof value === 'string' && value.trim() && !value.includes('\0');
@@ -62,9 +63,11 @@ function plan(argv, input) {
   return {name:send&&cliOnly?'cross_agent_cli_send':'cross_agent_' + action, args, dir:send ? fs.realpathSync.native(dir) : null};
 }
 
-async function verify(input, env, workspace) {
+async function verify(input, env, workspace, replies = []) {
   if (input.workspaceId !== env.CROSS_AGENT_OA_WORKSPACE) throw Error('Unexpected workspace.');
-  let after, matched=false;
+  const pending = new Map([input,...replies].map(item=>[item.eventId,item]));
+  if (pending.size !== replies.length+1) throw Error('Ambiguous workspace event. No dispatch.');
+  let after;
   const seen = new Set(), cursors = new Set(), rawIds = new Set();
   for (let page = 0; page < 20; page++) {
     const result = await workspace({action:'history', thread:input.thread, ...(after ? {after} : {})}, env, rawIds);
@@ -72,15 +75,15 @@ async function verify(input, env, workspace) {
     for (const row of result.messages) {
       if (!string(row?.id) || seen.has(row.id.toLowerCase())) throw Error('Ambiguous workspace event. No dispatch.');
       seen.add(row.id.toLowerCase());
-    }
-    const message = result.messages.find(row => row.id === input.eventId);
-    if (message) {
-      if (message.sender !== input.sender || message.text !== input.text) break;
-      matched=true;
+      const expected = pending.get(row.id);
+      if (!expected) continue;
+      if (row.sender !== expected.sender || row.text !== expected.text)
+        throw Error('Reviewed event missing or changed. No dispatch.');
+      pending.delete(row.id);
     }
     // A later page can contradict an earlier match. A bounded scan that did
     // not reach the end must never authorize dispatch.
-    if (result.next===undefined && matched) return;
+    if (result.next===undefined && !pending.size) return;
     if (!string(result.next) || cursors.has(result.next)) break;
     cursors.add(result.next);
     after = result.next;
@@ -162,7 +165,7 @@ function verifyReceipt({name,args,dir}, result) {
       result.model!==args.model||result.modelCheck!=='unverified'||result.modelEvidence!=='requested'||
       !string(result.sessionId)||!string(result.answer)||
       (args.agent==='doubao' ? !/^\d{1,32}$/.test(result.sessionId)||result.thinking!==(args.thinking??null)
-        : !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(result.sessionId)||result.sandbox!=='read-only'||result.ephemeral!==true)||
+        : !workspaceApi.isId(result.sessionId)||result.sandbox!=='read-only'||result.ephemeral!==true)||
       result.inputSha256!==createHash('sha256').update(args.task).digest('hex')||
       !string(result.workspace)||path.relative(dir,result.workspace)||!path.isAbsolute(result.workspace))
       throw Error('Unconfirmed CLI receipt.');
@@ -203,7 +206,7 @@ async function consumer(argv, input, env = process.env) {
     throw Error('Check the local command, reviewed event and approval fields. No dispatch.');
   }
   try {
-    await verify(input, env, require('./workspace.cjs').workspace);
+    await verify(input, env, workspaceApi.workspace);
     // A remote history scan can take several pages. Recheck the exact local
     // directory before starting the MCP host, even if its path is unchanged.
     bound?.();
