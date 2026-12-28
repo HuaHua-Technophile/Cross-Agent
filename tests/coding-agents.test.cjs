@@ -35,7 +35,7 @@ function fixture(t){
     assert.equal(options.shell,false);
     assert.equal(options.windowsHide,true);
     assert(!JSON.stringify(args).includes(task));
-    assert(!Object.keys(options.env).some(k=>/TOKEN|SECRET|NODE_OPTIONS|AUTH|OPENAGENTS/i.test(k)));
+    assert(!Object.keys(options.env).some(k=>/TOKEN|SECRET|NODE_OPTIONS|AUTH|HOST_WORKSPACE/i.test(k)));
     if(file.endsWith('powershell.exe'))return {status:f.signed?0:1,stderr:'private'};
     if(args[0]==='--version')return ok(file.endsWith('traex.exe')?'traecli '+f.version+'\ninstallation: public':'26.12.7');
     if(args[0]==='models'){

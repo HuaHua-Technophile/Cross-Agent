@@ -35,7 +35,7 @@ function guardDirectory(cwd){
 }
 
 function reserve(agent,id){
-  if(!uuid(id)||!['codearts','trae-cn','doubao'].includes(agent))throw Error('Invalid request identity.');
+  if(!uuid(id)||!['codearts','trae-cn','doubao','orca'].includes(agent))throw Error('Invalid request identity.');
   let folder=os.homedir();
   try{
     for(const part of ['AppData','Local','Cross-Agent','oss-'+agent,'receipts']){

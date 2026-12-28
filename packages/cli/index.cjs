@@ -35,12 +35,6 @@ function extension(agent,action,flag){
   if(r.status!==0)throw Error('WorkBuddy must be closed before changing the extension.');
   return load(agent).run(action);
 }
-function integration(command,args){
-  const allowed=['check','listen','workspace','consumer','group'];
-  if(!allowed.includes(command))throw Error('Choose check, listen, workspace, consumer or group.');
-  const file=discovery.componentPath('openagents');
-  require(file).main([command,...args]);
-}
 function execute(action,name,q={},live=false,events){
   if(other.includes(name)&&['doctor','models'].includes(action))return connector(action,name,q);
   if(!['doctor','models','configure','forget','resolve','send','last','progress'].includes(action))throw Error('Unknown action');
@@ -181,7 +175,7 @@ async function wizard(agent){
 }
 async function main(argv){
   const [action,agent,flag]=argv;
-  if(!action||action==='--help')return console.log('cross-agent run raccoon --live (--project NAME | --cwd DIR) [--stream-text | --approved-auto-restart [--monitor-seconds N] [--batch | --session]] (UTF-8 stdin)\ncross-agent discover | guide | progress raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao|trae-cn|codearts|qwenwork|astudio\ncross-agent send doubao --cli-only --live [--desktop-view]\ncross-agent send trae-cn --cli-only --live\ncross-agent doctor|models|probe codearts --tui (JSON stdin)\ncross-agent send codearts --tui --cli-only --live (JSON stdin)\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH [--allow-cli-only]]\ncross-agent openagents check|listen|workspace|consumer|group');
+  if(!action||action==='--help')return console.log('cross-agent run raccoon --live (--project NAME | --cwd DIR) [--stream-text | --approved-auto-restart [--monitor-seconds N] [--batch | --session]] (UTF-8 stdin)\ncross-agent discover | guide | progress raccoon | doctor|models|wake|configure|forget|resolve|send|last workbuddy|raccoon [--live] (JSON stdin)\ncross-agent extension workbuddy install|uninstall --live\ncross-agent doctor|models doubao|trae-cn|codearts|qwenwork|astudio\ncross-agent send doubao --cli-only --live [--desktop-view]\ncross-agent send trae-cn --cli-only --live\ncross-agent doctor|models|probe codearts --tui (JSON stdin)\ncross-agent send codearts --tui --cli-only --live (JSON stdin)\ncross-agent mcp [--live --allow-dir ABSOLUTE_PATH [--allow-cli-only]]');
   const print=value=>console.log(JSON.stringify(value));
   if(action==='run'&&agent==='raccoon'){
     const pc=require('./raccoon-run.cjs');
@@ -200,7 +194,6 @@ async function main(argv){
   if(action==='discover'&&argv.length===1)return print(discovery.discover());
   if(action==='wake'&&argv.length===3&&flag==='--live')return print(wake(agent));
   if(action==='extension'&&argv.length===4)return print(extension(agent,flag,argv[3]));
-  if(action==='openagents')return integration(agent,argv.slice(2));
   const input=()=>{
     try{return JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,''))}
     catch{throw Error('Expected one JSON request on stdin.')}
@@ -234,7 +227,8 @@ async function main(argv){
           // Keep the MCP reader available for progress and ping while the adapter blocks.
           if(tool==='cross_agent_send'&&target==='raccoon'){
             const {Worker}=require('node:worker_threads');
-            const worker=new Worker(__filename,{workerData:{msg,cwd,dev:allowed.dev,ino:allowed.ino}});
+            // Windows workers use case-sensitive environment keys even when the host does not.
+            const worker=new Worker(__filename,{env:require('./desktop.cjs').environment(),workerData:{msg,cwd,dev:allowed.dev,ino:allowed.ino}});
             busy=true;
             const finish=result=>{
               if(!busy)return;

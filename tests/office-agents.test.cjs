@@ -16,7 +16,7 @@ function fixture(t, responder) {
   t.after(()=>Object.defineProperty(process,'platform',original));
   const home=fs.realpathSync.native(scratch.path);
   const programs=path.join(home,'AppData','Local','Programs');
-  const keys={SystemRoot:home,OPENAGENTS_WORKSPACE:'not-for-vendor',CROSS_AGENT_OA_TOKEN:'not-for-vendor',ACODE_HOME:home};
+  const keys={SystemRoot:home,HOST_WORKSPACE:'not-for-vendor',CROSS_AGENT_HOST_TOKEN:'not-for-vendor',ACODE_HOME:home};
   for (const [key,value] of Object.entries(keys)){
     const old=process.env[key];
     process.env[key]=value;
@@ -77,8 +77,8 @@ test('QwenWork command inventory is not desktop dispatch or an account catalog',
   for(const c of f.calls){
     assert.equal(c.opts.shell,false);
     assert.equal(c.opts.windowsHide,true);
-    assert.equal(c.opts.env.OPENAGENTS_WORKSPACE,undefined);
-    assert.equal(c.opts.env.CROSS_AGENT_OA_TOKEN,undefined);
+    assert.equal(c.opts.env.HOST_WORKSPACE,undefined);
+    assert.equal(c.opts.env.CROSS_AGENT_HOST_TOKEN,undefined);
     assert.notEqual(c.opts.env.ACODE_HOME,f.home);
     assert(!fs.existsSync(c.opts.cwd));
   }
@@ -125,7 +125,7 @@ test('QwenWork doctor returns only a bounded CLI login verdict and never queries
     if(args[0]==='user'){
       assert.deepEqual(args,['user','me','--output','json','--timeout','5s']);
       assert.equal(opts.env.USERPROFILE,f.home);
-      assert.equal(opts.env.CROSS_AGENT_OA_TOKEN,undefined);
+      assert.equal(opts.env.CROSS_AGENT_HOST_TOKEN,undefined);
       assert.equal(opts.env.ACODE_HOME,undefined);
       assert.equal(opts.timeout,8000);
       return next;
@@ -208,7 +208,7 @@ test('a registered Acode profile cannot authorize desktop work or expose identit
   const f=fixture(t,(_exe,args,opts)=>{
     assert.equal(args[2],'doctor');
     assert(opts.timeout>4*8000+5500&&opts.timeout<65000);
-    assert(!opts.env.CROSS_AGENT_OA_TOKEN);
+    assert(!opts.env.CROSS_AGENT_HOST_TOKEN);
     assert.notEqual(opts.env.ACODE_HOME,f.home);
     return {status:0,stdout:JSON.stringify({auth:'not-logged-in',registeredAuth,profile:'sensitive'})};
   });

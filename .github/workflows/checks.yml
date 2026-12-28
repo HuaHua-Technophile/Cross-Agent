@@ -69,7 +69,7 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           jq -e --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" --arg v "$v" '
             .tag == $tag and .version == $v and .commit == $sha and
-            .products == ["cross-agent-cli-\($v).tgz","cross-agent-workbuddy-\($v).tgz","cross-agent-raccoon-\($v).tgz","cross-agent-doubao-\($v).tgz","cross-agent-codearts-\($v).tgz","cross-agent-trae-cn-\($v).tgz","cross-agent-qwenwork-\($v).tgz","cross-agent-astudio-\($v).tgz","cross-agent-openagents-\($v).tgz"]' build.json
+            .products == ["cross-agent-cli-\($v).tgz","cross-agent-workbuddy-\($v).tgz","cross-agent-raccoon-\($v).tgz","cross-agent-doubao-\($v).tgz","cross-agent-codearts-\($v).tgz","cross-agent-trae-cn-\($v).tgz","cross-agent-qwenwork-\($v).tgz","cross-agent-astudio-\($v).tgz","cross-agent-orca-\($v).tgz"]' build.json
           jq -r '.products[]' build.json | xargs sha256sum > ../expected.txt
           cmp ../expected.txt SHA256SUMS.txt
           for file in *.tgz; do tar -tzf "$file" > /dev/null; done
@@ -97,7 +97,7 @@ jobs:
             {
               echo "主智能体安装 [Cross-Agent CLI](https://github.com/$GH_REPO/releases/download/$tag/cross-agent-cli-$v.tgz) · [调度指南](https://github.com/$GH_REPO/blob/$tag/packages/cli/AGENTS.md) · [English](https://github.com/$GH_REPO/blob/$tag/README.en.md)"
               echo
-              echo "CLI 包已包含 WorkBuddy、小浣熊适配器和可选的已有 OpenAgents 工作区连接器。也可单独安装产品适配器或 OpenAgents 连接器。请先核对 SHA256SUMS.txt。"
+              echo "CLI 包已包含 WorkBuddy 和商汤小浣熊适配器。Orca 连接器及各产品独立包按需安装。下载后请核对 SHA256SUMS.txt。"
               echo
               echo '持有已授权任务的主智能体可运行 `cross-agent discover` 发现本机产品。安装不会启动客户端或后台服务。'
               echo

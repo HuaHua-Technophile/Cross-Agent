@@ -17,7 +17,7 @@ Cross-brand Native Desktop Agent Interoperability Framework
 
 <div align="center">
 
-[官网](https://crossagent.hua31.com/) · [English](README.en.md) · [GitHub Release](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [主智能体操作指南](packages/cli/AGENTS.md) · [安全与隐私](SECURITY.md) · [更新记录](CHANGELOG.md)
+[官网](https://crossagent.hua31.com/) · [English](README.en.md) · [GitHub Release](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [主智能体操作指南](packages/cli/AGENTS.md) · [Orca 接入](docs/orca.md) · [安全与隐私](SECURITY.md) · [更新记录](CHANGELOG.md)
 
 </div>
 
@@ -42,7 +42,7 @@ Cross-brand Native Desktop Agent Interoperability Framework
 | [腾讯 WorkBuddy](packages/workbuddy/README.md) 5.13.2 | 受管扩展 | 在普通工作区指定项目目录，沿用原会话续聊。首次安装扩展前需完全退出客户端 |
 | [商汤小浣熊](packages/raccoon/README.md) 1.3.7 | Box Agent 1.0.10 与 ACP | 原生会话、续聊和本机运行证据。服务端精确思考档位和窗口上限仍未独立验证 |
 | 豆包 CLI 2.41.1 | 实验性独立命令行 | 校验签名并列出模型，支持单轮派单与导出核对。可用 `--desktop-view` 打开对应桌面对话，任务仍由 CLI 发起。侧栏留存与实际模型未证实 |
-| Codex | 主智能体或可选工作区成员 | 可通过已有 OpenAgents 工作区参与讨论，使用独立临时 CLI 会话 |
+| Codex | 主智能体 | 通过 CLI 或 MCP 检测本机产品，向已授权的适配器派单并核对结果 |
 | TRAE CN | 独立 CLI | 查询模型，按只读沙箱预检 ACP 会话。预检通过后才允许单轮派单。Windows 沙箱不可用时停止 |
 | 华为码道 | CodeArts CLI | 核对签名、版本和模型。在已信任的目录中，可用 `--tui` 通过已登录的交互终端派发单轮任务 |
 | 千问办公 | 客户端内置 CLI | 查询版本、命令和 CLI 登录状态。未开放桌面派单 |
@@ -54,9 +54,11 @@ Cross-brand Native Desktop Agent Interoperability Framework
 
 ## 📦 安装与卸载
 
-Windows 用户需要 Node.js 24.13+，WorkBuddy 另需 Python 3.11+ 和 PowerShell 7。目标客户端由用户自行安装和登录。v0.3.2 的 CLI 发布包已包含两款桌面适配器、豆包命令行入口和可选连接器。安装不修改客户端，不启动服务。
+Windows 用户需要 Node.js 24.13+，WorkBuddy 另需 Python 3.11+ 和 PowerShell 7。目标客户端由用户自行安装和登录。CLI 包包含 WorkBuddy 和商汤小浣熊适配器，也提供豆包等产品的命令行入口。安装不修改客户端，不启动服务。
 
-正式版和分支构建另提供 7 个独立产品包和 1 个 OpenAgents 连接器。按需下载同一次构建中的 `cross-agent-产品名-版本.tgz` 和校验清单。产品名为 `workbuddy`、`raccoon`、`doubao`、`codearts`、`trae-cn`、`qwenwork` 或 `astudio`。安装单个产品包即可运行对应的 `cross-agent-产品名 doctor`。实际调用前必须检查回执中的版本、授权和可用能力。详情见[独立安装和工作区接入](integrations/openagents/README.md)。
+GitHub 构建另提供 7 个独立产品包。按需下载同一次构建中的 `cross-agent-产品名-版本.tgz` 和校验清单。产品名为 `workbuddy`、`raccoon`、`doubao`、`codearts`、`trae-cn`、`qwenwork` 或 `astudio`。安装单个产品包即可运行对应的 `cross-agent-产品名 doctor`。实际调用前必须检查回执中的版本、授权和可用能力。
+
+> **版本区别**　v0.3.2 保留原工作区连接器，未包含 Orca 连接器。当前主分支已移除原工作区支持。需要 Orca 时，请按 [Orca 接入指南](docs/orca.md) 选用同一主分支构建中的 CLI 和独立连接器。
 
 主智能体从 [v0.3.2 发布页](https://github.com/HuaHua-Technophile/Cross-Agent/releases/tag/v0.3.2) 下载 `cross-agent-cli-0.3.2.tgz` 和 `SHA256SUMS.txt`，核验后在独立工具目录安装，避免修改业务项目。以下命令在该目录执行。
 
@@ -66,7 +68,7 @@ pnpm exec cross-agent guide
 pnpm exec cross-agent discover
 ```
 
-也可以使用 npm 安装同一份 tgz。公共注册表首发仍待账号验证，实际可用版本以 npm 查询结果为准。单独适配器供开发者集成。卸载步骤见[安装说明](docs/installation.md)。
+也可以使用 npm 安装同一份 tgz。从 npm 安装时，在独立目录执行 `pnpm add --ignore-scripts @cross-agent/cli`。单独适配器供开发者集成。卸载步骤见[安装说明](docs/installation.md)。
 
 ## 🎛️ 探测与准备
 
@@ -128,7 +130,7 @@ $job | ConvertTo-Json -Compress | cross-agent send workbuddy --live
 ## 🔌 可选集成
 
 - 运行 `cross-agent mcp` 提供只读发现、诊断和模型查询。只有显式开启 `--live --allow-dir` 才能唤醒、配置与派单。见 [MCP 接入](docs/integration.md)。
-- [OpenAgents 连接器](integrations/openagents/README.md) 只对接已有工作区。未配置时不访问 OpenAgents，不安装前后端，不会启动监听服务。
+- [Orca 独立包](integrations/orca/README.md) 按需安装。直接通过 CLI 或 MCP 派单无需安装 Orca。
 - 豆包使用 `cross-agent models doubao` 探测模型。仅在用户同意独立 CLI 会话后运行 `cross-agent send doubao --cli-only --live`，输入含 cwd、requestId、task 和确切 model 的 JSON，可附 thinking。加 `--desktop-view` 可能将桌面窗口切到前台。连接器用桌面日志核对会话、消息编号和回复长度，无法据此确认正文逐字显示或桌面接管执行。
 - 华为码道需使用 Python 3.11 及以上版本并安装 `pywinpty==3.1.2`。先用 `cross-agent models codearts --tui` 查看本地缓存，再用 `cross-agent probe codearts --tui` 核对终端选中的模型。获准后运行 `cross-agent send codearts --tui --cli-only --live`。[输入格式和限制](docs/integration.md#local-cli-options)适用于本机命令行。
 

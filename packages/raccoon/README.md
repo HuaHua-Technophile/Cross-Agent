@@ -80,7 +80,7 @@ For reversal, pass the same targets and trusted original backup using `--rollbac
 
 ## Desktop-owned turns (experimental)
 
-Use `cross-agent-raccoon-native` for a visible turn in an explicitly selected code project. With a source checkout, substitute `node raccoon-native.cjs` from the adapter directory. The existing ACP and OpenAgents paths still use external execution. A desktop may label external work interrupted or display stale text while the external writer is running. Check the original run before attempting any continuation.
+Use `cross-agent-raccoon-native` for a visible turn in an explicitly selected code project. With a source checkout, substitute `node raccoon-native.cjs` from the adapter directory. The ACP path still uses external execution. A desktop may label external work interrupted or display stale text while the external writer is running. Check the original run before attempting any continuation.
 
 This opt-in path uses the installed 1.3.7 renderer's private controller to create, select and send a conversation. Raccoon owns the runtime, history and stream. It requires Windows, Python 3.10+, a matching client and configured hosted model with a numbered thinking level. Check compatibility again after updates. No permanent changes to the client are required.
 
@@ -94,7 +94,7 @@ A receipt includes the desktop and run IDs, answer, local settings, running samp
 
 ## Ordinary startup and ACP cancellation
 
-With Raccoon 1.3.7 already running, ACP and OpenAgents can use the bundled Box Agent without restarting the desktop or opening a debug port. Receipts identify this path with `executionSource=external-acp` and `nativeDesktopOwned=false`. It shares saved history. The desktop may show a stale conversation or offer to resume a task that is still running. Consult the original run before taking any action.
+With Raccoon 1.3.7 already running, ACP can use the bundled Box Agent without restarting the desktop or opening a debug port. Receipts identify this path with `executionSource=external-acp` and `nativeDesktopOwned=false`. It shares saved history. The desktop may show a stale conversation or offer to resume a task that is still running. Consult the original run before taking any action.
 
 The packaged send adapter allows 7,200 seconds for a turn. The direct CLI retains its own timeout. The host or group scheduler can impose a shorter deadline. Use `cross_agent_progress` on the same live MCP connection with the original request ID. ACP updates include a turn ID. Activity, output and usage markers are excluded from tool totals. Tools without a status stay unknown until the agent reports one.
 
@@ -111,4 +111,4 @@ This optional inbox lets a running Raccoon desktop receive one task from Cross-A
 5. For local history metadata, pipe only the code to `cross-agent-raccoon-inbox inspect`. The command looks for a unique mobile request in desktop history, then matches the generated reply by session and run. It does not print the task or answer. History status alone cannot prove tool success, receipt by a specific device or rendering. Verify the actual work independently.
 6. Remove just this MCP entry when finished. A new terminal or client restart is unnecessary if the desktop confirms the hot reload.
 
-In a paired mobile 1.1.4 and desktop 1.3.7 test, the phone displayed live tool rows. The desktop stored a generated text response and a change summary. The desktop did not retain individual expandable command cards in that conversation. Step reports are model-generated text and can be joined together by the client. External ACP and OpenAgents sends remain separate. This inbox never falls back to those transports.
+In a paired mobile 1.1.4 and desktop 1.3.7 test, the phone displayed live tool rows. The desktop stored a generated text response and a change summary. The desktop did not retain individual expandable command cards in that conversation. Step reports are model-generated text and can be joined together by the client. This inbox never falls back to external ACP dispatch.

@@ -106,7 +106,7 @@ function run(action,q={},live=false,events){
     throw Error('Runtime settings mismatch. Answer saved. Do not retry. Inspect '+reply.sessionId);
   return {...receipt,executionSource:'external-acp',nativeDesktopOwned:false,requestId:q.requestId,modelCheck:saved.modelCheck,thinking:saved.thinking,contextWindow:saved.contextWindow,
     selectionSource:choice.selectionSource,settingsEvidence:'local-binding-and-request',desktopWorkspaceEvidence:saved.desktopWorkspaceEvidence,
-    runtimeEvidence:saved.runtimeEvidence,runtimeSettingsCheck:saved.runtimeSettingsCheck,
+    status:saved.status,runtimeEvidence:saved.runtimeEvidence,runtimeSettingsCheck:saved.runtimeSettingsCheck,
     remembered:q.remember===true&&preferences.record(choice,saved),workspace:saved.workspace,model:saved.model,answer:saved.answer,writerProbe:saved.writerProbe,closeAcknowledged:reply.closeAcknowledged};
 }
 // Check before reserving a request. The native adapter rechecks under its own lock.

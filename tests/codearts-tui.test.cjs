@@ -18,7 +18,7 @@ function fixture(t){
   t.mock.method(cp,'spawnSync',(exe,args,options)=>{
     assert.equal(options.shell,false);assert.equal(options.windowsHide,true);
     assert(!args.join(' ').includes(f.q.task));
-    assert(!Object.keys(options.env).some(k=>/TOKEN|PASS|CODEARTS|OPENAGENTS|API_KEY|AUTH/.test(k)));
+    assert(!Object.keys(options.env).some(k=>/TOKEN|PASS|CODEARTS|HOST_WORKSPACE|API_KEY|AUTH/.test(k)));
     const q=JSON.parse(options.input);
     assert.equal(q.cwd,cwd);
     let row;

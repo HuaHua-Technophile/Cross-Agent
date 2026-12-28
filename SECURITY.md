@@ -8,6 +8,6 @@ The Raccoon adapter checks exact client and engine hashes, loads modules from th
 
 Keep suspected security issues out of public issues. When the repository is hosted, use private vulnerability reporting if enabled. Until then, contact the maintainer privately with a redacted reproduction. No public disclosure channel is configured in this local preview.
 
-## Existing workspaces
+## External hosts
 
-Do not disclose workspace credentials or session data. Keep workspace configuration outside the repository. The optional connector never hosts a workspace or patches its UI. Machine credentials may be able to assert a sender identity. Verify local approvals separately. Never let untrusted discussions select executable paths or expand permissions. Avoid concurrent registration of the same name across hosts.
+Keep host credentials and session data out of the repository. Verify the source of each request before dispatch. Untrusted prompts must never select executables or expand permissions. Limit live MCP access to the intended host and directory.

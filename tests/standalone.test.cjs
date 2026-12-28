@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process');
 const {standalone,packages,assemble,stagePath,verifyArchive}=require('../scripts/pack.cjs');
 const {server}=require('../packages/cli/index.cjs');
-const names=['doubao','codearts','trae-cn','qwenwork','astudio','openagents'];
+const names=['doubao','codearts','trae-cn','qwenwork','astudio','orca'];
 test('native tarballs use only the assembled file list even if pnpm auto-includes README and LICENSE files',t=>{
   const temp=fs.mkdtempDisposableSync(path.join(os.tmpdir(),'ca-sources-'));
   t.after(()=>temp.remove());
@@ -21,12 +21,8 @@ test('native tarballs use only the assembled file list even if pnpm auto-include
       fs.writeFileSync(path.join(temp.path,folder,extra),'local fixture');
   }
   fs.cpSync(path.join(root,'packages/shared'),path.join(temp.path,'packages/shared'),{recursive:true});
-  const dir='integrations/openagents';
-  fs.mkdirSync(path.join(temp.path,dir),{recursive:true});
-  for(const file of fs.readdirSync(path.join(root,dir)).filter(f=>f.endsWith('.cjs')&&!f.endsWith('.test.cjs')))
-    fs.copyFileSync(path.join(root,dir,file),path.join(temp.path,dir,file));
   assemble(temp.path,stage);
-  assert.equal(typeof require(path.join(stage,'openagents','index.cjs')).main,'function');
+  assert.deepEqual(require(path.join(stage,'package.json')).files, [...require('../packages/cli/package.json').files,'adapters']);
   for(const name of ['raccoon','workbuddy']){
     const cwd=stagePath(stage,name);
     assert.equal(cwd,path.join(stage,'adapters',name));
@@ -61,9 +57,17 @@ test('independent packages have portable entry points without other products or 
     const run=args=>cp.spawnSync(process.execPath,[cli,...args],{cwd:tmp.path,encoding:'utf8',timeout:10000,windowsHide:true});
     assert.equal(run(['--help']).status,0);
     assert.notEqual(run(['send','--live']).status,0);
-    if(name==='openagents'){
-      assert.equal(pkg.peerDependenciesMeta['@cross-agent/cli'].optional,true);
-      assert.notEqual(run(['consumer','doctor','raccoon']).status,0);
+    if(name==='orca'){
+      assert(!pkg.peerDependencies);
+      const entry=path.join(tmp.path,'cli','index.cjs');
+      assemble(path.join(__dirname,'..'),path.dirname(entry));
+      const plugin=run(['plugin','--cli',entry]);
+      assert.equal(plugin.status,0,plugin.stderr);
+      const manifest=JSON.parse(plugin.stdout);
+      assert.equal(manifest.version,pkg.version);
+      assert.deepEqual(manifest.contributes.mcpServers[0].args,[fs.realpathSync.native(entry),'mcp']);
+      assert.deepEqual(pkg.files,['index.cjs','README.md','LICENSE','plugin.cjs','dispatch.cjs']);
+      assert.deepEqual(fs.readFileSync(path.join(dest,'dispatch.cjs')),fs.readFileSync(require.resolve('../packages/cli/dispatch.cjs')));
     }else{
       assert.throws(()=>require(cli).run('send',{agent:'raccoon'},false));
       assert(!pkg.files.includes('workspace.cjs'));

@@ -74,7 +74,7 @@ jobs:
           assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',v)
           sha=os.environ['SOURCE_SHA']
           assert data['commit']==sha and data['tag'] is None
-          names=[f'cross-agent-{k}-{v}.tgz' for k in ('cli','workbuddy','raccoon','doubao','codearts','trae-cn','qwenwork','astudio','openagents')]
+          names=[f'cross-agent-{k}-{v}.tgz' for k in ('cli','workbuddy','raccoon','doubao','codearts','trae-cn','qwenwork','astudio','orca')]
           assert data['products']==names
           items=list(pathlib.Path('.').iterdir())
           assert {p.name for p in items}==set(names+['build.json','SHA256SUMS.txt'])

@@ -11,7 +11,7 @@
 
 <div align="center">
 
-[中文](README.md) · [Release](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [Host guide](packages/cli/AGENTS.md) · [Security](SECURITY.md)
+[中文](README.md) · [Release](https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest) · [Host guide](packages/cli/AGENTS.md) · [Orca setup](docs/orca.md) · [Security](SECURITY.md)
 
 </div>
 
@@ -25,7 +25,9 @@ A host agent discovers installed Windows harnesses, checks the selected adapter 
 
 ## 📦 Installation
 
-Releases and branch builds also provide standalone packages for seven products and the OpenAgents connector. Check the release manifest before installing. Install the verified CLI tarball from GitHub Releases in a dedicated tool directory. It includes both native adapters and uses no install hooks. Node.js 24.13+ is required. WorkBuddy also needs Python 3.11+ and PowerShell 7.
+> Version 0.3.2 ships the previous workspace bridge and predates the Orca connector. The main branch drops that bridge. For [Orca setup](docs/orca.md), use the CLI and independent connector from the same main-branch build.
+
+GitHub builds include standalone packages for seven products. Check the release manifest before installing. Install the verified CLI tarball from GitHub Releases in a dedicated tool directory. It includes both native adapters and uses no install hooks. Node.js 24.13+ is required. WorkBuddy also needs Python 3.11+ and PowerShell 7.
 
 ```powershell
 pnpm add --ignore-scripts ./cross-agent-cli-0.3.2.tgz
@@ -37,6 +39,6 @@ pnpm exec cross-agent discover
 
 ## 🔌 Integration
 
-Use [CLI or MCP](docs/integration.md) without an orchestrator, or connect an [existing OpenAgents workspace](integrations/openagents/README.md). No workspace server or GUI is distributed. Real work consumes the target provider's allowance. Verify the output and return only the necessary context to the caller.
+Use [CLI or MCP](docs/integration.md) directly or add the separate [Orca connector](integrations/orca/README.md) from a GitHub build that includes it. Real work consumes the target provider's allowance. Verify the output and return only the necessary context to the caller.
 
 [Installation and removal](docs/installation.md) · [Compatibility](README.md) · [Contributing](CONTRIBUTING.md)

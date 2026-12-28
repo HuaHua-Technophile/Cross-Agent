@@ -86,25 +86,25 @@ test('directory drift and invalid checkpoints stop before waking the client',t=>
   assert.equal(wake.mock.callCount(),0);
 });
 test('child processes do not receive connector credentials',t=>{
-  const k='CROSS_AGENT_OA_TOKEN',previous=process.env[k];
+  const k='CROSS_AGENT_HOST_TOKEN',previous=process.env[k];
   process.env[k]='fixture';
   t.after(()=>{if(previous===undefined)delete process.env[k];else process.env[k]=previous});
   for(const env of [require('../packages/cli/desktop.cjs').environment,require('../packages/raccoon/environment.cjs'),require('../packages/workbuddy/environment.cjs')])
     assert.equal(env()[k],undefined);
 });
-test('the assembled agent CLI has no OpenAgents server or installer and needs no platform SDK',t=>{
+test('the assembled agent CLI has no workspace server or installer and needs no platform SDK',t=>{
   const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
   const tmp=fs.mkdtempDisposableSync(path.join(require('node:os').tmpdir(),'cross-standalone-'));
   t.after(()=>tmp.remove());
   require('../scripts/pack.cjs').assemble(path.join(__dirname,'..'),tmp.path);
   const files=fs.readdirSync(tmp.path,{recursive:true}).map(x=>x.replaceAll('\\','/'));
   assert.ok(!files.some(f=>/server\.py|chat-(setup|host)|\.cmd$|bootstrap|workspace-client\.js|\.exe$/.test(f)));
-  for(const f of ['adapters/raccoon/index.cjs','adapters/workbuddy/index.cjs','openagents/connect.cjs','AGENTS.md'])
+  for(const f of ['adapters/raccoon/index.cjs','adapters/workbuddy/index.cjs','AGENTS.md'])
     assert.ok(files.includes(f));
   const cli=path.join(tmp.path,'index.cjs');
-  const run=(args)=>cp.spawnSync(process.execPath,[cli,...args],{cwd:tmp.path,windowsHide:true,env:{...process.env,CROSS_AGENT_OA_TOKEN:'',CROSS_AGENT_OA_BEARER:''},encoding:'utf8'});
+  const run=(args)=>cp.spawnSync(process.execPath,[cli,...args],{cwd:tmp.path,windowsHide:true,encoding:'utf8'});
   assert.match(run(['guide']).stdout,/discover/);
-  assert.notEqual(run(['openagents','check']).status,0);
+  assert.notEqual(run(['unknown','check']).status,0);
   assert.notEqual(run(['send','doubao','--live']).status,0);
   assert.notEqual(run(['send','doubao','--cli-only']).status,0);
 });

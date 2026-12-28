@@ -6,20 +6,19 @@ const {randomUUID}=require('node:crypto');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {PassThrough}=require('node:stream');
-const {EventEmitter}=require('node:events');
-const {raccoonSendTimeoutMs}=require('../packages/cli/desktop.cjs');
 
-test('Raccoon reserves two hours inside the desktop and MCP deadlines',async t=>{
+test('Raccoon reserves two hours plus teardown time for its subprocess',t=>{
   const temp=fs.mkdtempDisposableSync(path.join(os.tmpdir(),'ca-timeout-'));
   t.after(()=>temp.remove());
   t.mock.method(os,'homedir',()=>temp.path);
   const model='test-model', requests=[];
+  let completed;
   t.mock.method(cp,'spawnSync',(_,args,opts)=>{
     requests.push({args,timeout:opts.timeout});
     if(args.includes('--models'))return {status:0,stdout:JSON.stringify({
       items:[{id:model,available:true,thinkingLevels:[],contextWindows:[]}]})};
     if(args.includes('--resolve'))return {status:0,stdout:JSON.stringify({cwd:temp.path})};
+    if(completed)return {status:0,stdout:JSON.stringify(completed)};
     return {status:1,stderr:'Error: synthetic interruption'};
   });
   const adapter=require('../packages/raccoon/index.cjs');
@@ -32,21 +31,10 @@ test('Raccoon reserves two hours inside the desktop and MCP deadlines',async t=>
   const {args,timeout}=asks[0];
   assert.equal(args[args.indexOf('--timeout')+1],'7200');
   assert.ok(timeout>=7200*1000+60000);
-  assert.ok(raccoonSendTimeoutMs>timeout+5*requests[0].timeout+55000);
-
-  // Terminate each synthetic stream at initialization, before any tool call.
-  t.mock.method(cp,'spawn',()=>Object.assign(new EventEmitter(),{
-    stdout:new PassThrough().end(),stdin:new PassThrough(),kill(){}}));
-  const {mcp}=require('../integrations/openagents/consumer.cjs');
-  const timers=[],schedule=globalThis.setTimeout;
-  t.mock.method(globalThis,'setTimeout',(cb,ms,...rest)=>{
-    timers.push(ms);
-    return schedule(cb,ms,...rest);
-  });
-  for(const agent of ['raccoon','workbuddy'])
-    await assert.rejects(mcp({name:'cross_agent_send',args:{agent},dir:temp.path}),/closed/);
-  await assert.rejects(mcp({}),/closed/);
-  assert.deepEqual(timers,[raccoonSendTimeoutMs+60000,960000,65000]);
+  completed={model,sessionId:randomUUID(),desktopId:randomUUID(),runId:randomUUID(),listed:true,
+    workspace:temp.path,modelCheck:'verified',answer:'ok',status:'complete',runtimeEvidence:{status:'paired'},
+    inputSha256:require('node:crypto').createHash('sha256').update(q.task).digest('hex')};
+  assert.equal(adapter.run('send',{...q,requestId:randomUUID()},true).status,'complete');
 });
 test('stdio MCP can answer progress and ping while one Raccoon dispatch is blocked',t=>{
   const temp=fs.mkdtempDisposableSync(path.join(os.tmpdir(),'ca-mcp-reader-'));

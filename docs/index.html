@@ -32,7 +32,7 @@
    <a class="version" href="https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest"><i></i> 最新版本 <b>·</b> Windows 预览版 ↗</a>
    <h1>Cross<span>-Agent</span></h1>
    <h2>跨品牌原生桌面智能体互操作框架</h2>
-   <p>通过 CLI 或 MCP 向 WorkBuddy 和商汤小浣熊派单，在原会话继续交流。需要共享讨论时，可连接已有的 <a href="https://github.com/HuaHua-Technophile/Cross-Agent/tree/main/integrations/openagents">OpenAgents 工作区</a>。</p>
+   <p>通过 CLI 或 MCP 向 WorkBuddy 和商汤小浣熊派单，在原会话继续交流。主分支支持单独安装 Orca <a href="https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/docs/orca.md">连接器</a>。</p>
    <div class="cta"><a class="primary" href="https://github.com/HuaHua-Technophile/Cross-Agent/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>GitHub Release</a><a class="secondary" href="#setup">主智能体接入 ↓</a></div>
   </div>
   <div class="demo">
@@ -52,7 +52,7 @@
   </div>
  </section>
  <section id="setup"><div class="kicker">02 / QUICK START</div><h2>交给主智能体安装</h2>
-  <p>复制下面的指令给 Codex 或其他主智能体。只需一份 CLI 包即可探测本机产品，不会安装 OpenAgents 或启动后台服务。</p>
+  <p>复制下面的指令给 Codex 或其他主智能体。只需一份 CLI 包即可探测本机产品，安装时不会启动后台服务。</p>
   <div class="tabs" role="group" aria-label="选择适配器"><button data-target="all" aria-pressed="true">检测全部</button><button data-target="workbuddy" aria-pressed="false">WorkBuddy</button><button data-target="raccoon" aria-pressed="false">小浣熊</button></div>
   <div class="snippet"><button id="copy" aria-live="polite">复制指令</button><pre><code id="commands">请从 GitHub 的 HuaHua-Technophile/Cross-Agent 最新正式版安装经校验的 CLI 包。读取 cross-agent guide，执行 cross-agent discover，报告可用产品，先不派单。</code></pre></div>
   <p>Windows 需 Node.js 24.13+。WorkBuddy 还需 Python 3.11+ 和 PowerShell 7。豆包仅提供可选 CLI 路径，桌面侧栏尚未验证。<a href="https://github.com/HuaHua-Technophile/Cross-Agent/blob/main/packages/cli/AGENTS.md">主智能体调度指南 ↗</a></p>

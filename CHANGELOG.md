@@ -1,24 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- Remove the bundled workspace bridge and its command-line routes. Package the Orca connector separately from the CLI and native adapters.
+
 ## 0.3.2
 
 - Share request validation, directory checks and receipt handling across CLI drivers.
 - Keep model preferences and child process environment rules in one place while preserving standalone adapter packages.
-- Consolidate OpenAgents workspace handling and desktop adapter checks.
+- Consolidate workspace handling and desktop adapter checks.
 
 ## 0.3.1
 
 - Add opt-in CodeArts terminal dispatch and Doubao desktop viewing for CLI replies.
 - Improve Raccoon monitoring, Windows sandbox checks and office CLI login detection.
 - Validate workspace events, MCP requests and task receipts more strictly.
-- Include seven standalone product packages and the optional OpenAgents connector alongside the CLI in GitHub Releases. npm distribution covers the CLI, Raccoon and WorkBuddy.
+- Include seven standalone product packages and the optional workspace connector alongside the CLI in GitHub Releases. npm distribution covers the CLI, Raccoon and WorkBuddy.
 
 ## 0.3.0
 
 - Add local discovery for eight harnesses, CLI and MCP wake-up, and a packaged host guide.
 - Ship one self-contained CLI tarball plus two independent desktop adapters.
 - Add an explicitly opted-in Doubao CLI route. Desktop session visibility is unverified.
-- Connect existing OpenAgents workspaces. Remove the bundled deployment workflow, custom UI patches, graphical snapshots and chat launchers.
+- Connect existing workspaces. Remove the bundled deployment workflow, custom UI patches, graphical snapshots and chat launchers.
 - Recheck the live MCP directory and limit inherited credentials.
 
 ## 0.2.0
@@ -54,4 +58,4 @@ Redrew the README banner as a standalone SVG with vector lettering, a raccoon il
 
 ## 0.1.0
 
-Local Windows preview. Adds two independent adapters, a CLI and a stdio MCP server. Includes a per-user installer, selective removal, synthetic tests and a public-file scanner. WorkBuddy uses its local development extension. Raccoon uses the installed Box Agent and native history. The release does not bundle desktop clients, OpenAgents, account data or debug automation.
+Local Windows preview. Adds two independent adapters, a CLI and a stdio MCP server. Includes a per-user installer, selective removal, synthetic tests and a public-file scanner. WorkBuddy uses its local development extension. Raccoon uses the installed Box Agent and native history. The release does not bundle desktop clients, workspace services, account data or debug automation.

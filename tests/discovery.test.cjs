@@ -50,7 +50,7 @@ function fixture(t,platform='win32') {
   const previous=Object.getOwnPropertyDescriptor(process,'platform');
   Object.defineProperty(process,'platform',{...previous,value:platform});
   t.after(()=>Object.defineProperty(process,'platform',previous));
-  const env={SystemRoot:'X:\\Windows',LOCALAPPDATA:'X:\\sample',ProgramFiles:'X:\\programs',CROSS_AGENT_OA_TOKEN:'secret'};
+  const env={SystemRoot:'X:\\Windows',LOCALAPPDATA:'X:\\sample',ProgramFiles:'X:\\programs',CROSS_AGENT_HOST_TOKEN:'secret'};
   for (const [k,v] of Object.entries(env)) {
     const old=process.env[k];
     t.after(()=>{ if(old===undefined) delete process.env[k];else process.env[k]=old; });
@@ -73,7 +73,7 @@ test('read-only probe separates direct support from installed, running and CLI-o
   assert.ok(exe.endsWith('WindowsPowerShell\\v1.0\\powershell.exe'));
   assert.deepEqual(args.slice(0,3),['-NoProfile','-NonInteractive','-Command']);
   assert.doesNotMatch(args[3],/Start-Process|Invoke-Expression|Get-Credential|Invoke-WebRequest|\.CommandLine/i);
-  assert.equal(opts.env.CROSS_AGENT_OA_TOKEN,undefined);
+  assert.equal(opts.env.CROSS_AGENT_HOST_TOKEN,undefined);
   assert.equal(opts.shell,false);
   assert.equal(opts.windowsHide,true);
   assert.equal(r.probe,'ok');

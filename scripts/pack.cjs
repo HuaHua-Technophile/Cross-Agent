@@ -2,11 +2,8 @@
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const {isDeepStrictEqual}=require('node:util');
 const {audit,staged}=require('./privacy.cjs');
-// Assemble the single-install CLI from explicit, audited sources. No OpenAgents
-// engine, SDK, GUI, user profile or bootstrap download belongs in this package.
-const connectorFiles=['connect','workspace','consumer','group','native-room','codex-chat','host-path'];
 const drivers={doubao:'doubao',codearts:'coding-agents','trae-cn':'coding-agents',qwenwork:'office-agents',astudio:'office-agents'};
-const independent=[...Object.keys(drivers),'openagents'];
+const independent=[...Object.keys(drivers),'orca'];
 const packages=['cli','workbuddy','raccoon',...independent];
 function standalone(root,name,stage){
   if(!independent.includes(name))throw Error('Unknown connector');
@@ -18,13 +15,12 @@ function standalone(root,name,stage){
   const copy=(base,file)=>fs.copyFileSync(path.join(base,file),path.join(stage,file),fs.constants.COPYFILE_EXCL);
   copy(source,'LICENSE');
   const pkg={name:'@cross-agent/'+name,version,main:'index.cjs',bin:{[bin]:'index.cjs'},files,engines,license,repository,homepage,bugs,publishConfig};
-  if(name==='openagents'){
-    const base=path.join(root,'integrations','openagents');
-    pkg.repository.directory='integrations/openagents';
-    for(const id of connectorFiles)files.push(id+'.cjs');
-    for(const f of files)if(f!=='LICENSE')copy(base,f);
-    pkg.peerDependencies={'@cross-agent/cli':version};
-    pkg.peerDependenciesMeta={'@cross-agent/cli':{optional:true}};
+  if(name==='orca'){
+    pkg.repository.directory='integrations/orca';
+    files.push('plugin.cjs');
+    for(const f of files)if(f!=='LICENSE')copy(path.join(root,pkg.repository.directory),f);
+    files.push('dispatch.cjs');
+    copy(source,'dispatch.cjs');
   }else{
     const file=drivers[name]+'.cjs';
     files.push(file,'standalone.cjs');
@@ -73,9 +69,7 @@ function assemble(root,stage){
     const adapter=copyPackage(name,path.join(stage,'adapters',name));
     if(adapter.version!==pkg.version)throw Error('Adapter version mismatch');
   }
-  fs.mkdirSync(path.join(stage,'openagents'));
-  for(const id of ['index',...connectorFiles])fs.copyFileSync(path.resolve(root,'integrations/openagents',id+'.cjs'),path.join(stage,'openagents',id+'.cjs'));
-  pkg.files.push('adapters','openagents');
+  pkg.files.push('adapters');
   fs.writeFileSync(path.join(stage,'package.json'),JSON.stringify(pkg,null,2)+'\n');
 }
 function pack(root){

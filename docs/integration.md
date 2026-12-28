@@ -11,15 +11,15 @@ $ca = (Resolve-Path './node_modules/@cross-agent/cli/index.cjs').Path
 
 The default server exposes `cross_agent_discover` with no arguments, plus `cross_agent_doctor` and `cross_agent_models` with `agent` set to `raccoon`, `workbuddy`, `doubao`, `codearts`, `trae-cn`, `qwenwork` or `astudio`. A live host must explicitly add `--live`, `--allow-dir` and one absolute directory to the argument array. Live mode includes `cross_agent_progress` for compact Raccoon progress reads. It also adds `cross_agent_wake` for an authorized product. The live tool `cross_agent_send` accepts `agent`, `task`, optional `model`, `thinking`, `contextWindow` and `remember`, a UUID `requestId` and either `title` or the original `sessionId` and `after`. The model cannot choose another directory through tool arguments. Directory selection does not restrict native tool permissions.
 
-Set host timeouts high enough for the desktop to finish. Each server processes one request at a time. A disconnected host does not establish that a task was cancelled. Inspect the desktop before retrying. Use the CLI for latest-turn reads. Keep commands and private transcripts out of issue reports.
+Set host timeouts high enough for the desktop to finish. Serialize dispatches on one server. While a Raccoon turn runs, the stdio server accepts progress reads and pings but rejects further sends, configuration changes and wake requests. A disconnected host does not establish that a task was cancelled. Inspect the desktop before retrying. Use the CLI for latest-turn reads. Keep commands and private transcripts out of issue reports.
 
 [Model Context Protocol specification](https://modelcontextprotocol.io/specification/2025-06-18)
 
-## OpenAgents and other orchestrators
+## External hosts
 
-See the [optional workspace bridge](../integrations/openagents/README.md) for explicit message approval, replies and existing-workspace checks. The host owns routing, grants and channel membership. Cross-Agent exposes CLI JSON and stdio MCP. On a host that can launch a CLI, pass one approved request on stdin, capture stdout as JSON, then send only the necessary answer to the next worker. Keep each product's session and run IDs separate, even within one discussion. Check returned models and files before marking the overall task complete.
+The [Orca connector](orca.md) ships separately. The host controls routing and grants. Before enabling live mode, restrict [Orca MCP access](https://orca.dev/docs/agents/mcp-servers) to the intended agents and workspaces. Check whether future workspaces inherit access. Cross-Agent exposes CLI JSON and stdio MCP. On a host that can launch a CLI, pass one approved request on stdin, capture stdout as JSON, then send only the necessary answer to the next worker. Keep each product's session and run IDs separate, even within one discussion. Check returned models and files before marking the overall task complete.
 
-The local preview does not include a hosted workspace, the private OpenAgents database or a registered upstream adapter. No upstream dependency is required. The host example in [examples](../examples/review.cjs) shows a two-stage handoff with explicit opt-in.
+The host example in [examples](../examples/review.cjs) shows a two-stage handoff with explicit opt-in.
 
 ## Model selection
 
@@ -35,7 +35,7 @@ CodeArts accepts `cross-agent models codearts --cwd ABSOLUTE_PATH` for an alread
 
 ## Local CLI options
 
-Only direct CLI commands and the matching standalone executables accept these options. A workspace message or MCP request cannot enable them. Pipe one UTF-8 JSON object to each command.
+Only direct CLI commands and the matching standalone executables accept these options. An MCP request cannot enable them. Pipe one UTF-8 JSON object to each command.
 
 * CodeArts CLI 26.12.7 on Windows requires Python 3.11+ on PATH with `pywinpty==3.1.2` installed in the selected environment. Sign in through the official terminal and trust only the intended directory. Run `cross-agent models codearts --tui` with `{"cwd":"C:/example"}`. Entries come from the local cache. Add the exact provider-qualified `model` to the input for `cross-agent probe codearts --tui`. The probe opens a dedicated terminal, checks the displayed selection and sends no prompt. For one approved task add a fresh UUID `requestId` and a single-line `task`, then run `cross-agent send codearts --tui --cli-only --live`. The adapter checks the terminal's history for the request, workspace, model and final reply. If the 120-second response deadline expires or approval is needed, inspect that session before any further action. No automatic approvals or retries.
 * Doubao CLI 2.41.1 accepts `--desktop-view` on the approved local send command. This requires signed router 2.41.16 and desktop build 147.0.7727.149. Opening the message link can foreground the app. The connector reads newly appended frontend log entries locally to check the conversation, message and text length. `desktopView.listObservedBeforeResult` tracks list rendering before the CLI result. `finalMessageMatched` records a matching completion event. Neither proves incremental text visibility, desktop execution or durable sidebar history. A missing match is no reason to repeat a completed task.
