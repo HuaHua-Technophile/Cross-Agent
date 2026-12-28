@@ -30,6 +30,13 @@ test('reject chat state, tickets and credentials even if accidentally staged',()
     assert.throws(()=>audit('fixture.txt',Buffer.from(raw)));
 });
 
+test('stable releases automatically publish npm packages from the upstream repository',()=>{
+  const job=fs.readFileSync('.github/workflows/checks.yml','utf8').split('  npm:')[1];
+  assert.match(job,/needs: \[windows, release\]/);
+  assert.match(job,/needs.windows.outputs.release == 'true' && github.repository == 'HuaHua-Technophile\/Cross-Agent'/);
+  assert.doesNotMatch(job,/vars\./);
+});
+
 test('release notes use a version initialized inside the publish step',()=>{
   const workflow=fs.readFileSync('.github/workflows/checks.yml','utf8');
   const publish=workflow.split('Publish after verifying all connector uploads')[1].split('  npm:')[0];

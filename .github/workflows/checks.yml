@@ -119,7 +119,7 @@ jobs:
     needs: [windows, release]
     if: >-
       github.event_name == 'push' && github.ref_type == 'tag' &&
-      needs.windows.outputs.release == 'true' && vars.NPM_PUBLISH_ENABLED == 'true'
+      needs.windows.outputs.release == 'true' && github.repository == 'HuaHua-Technophile/Cross-Agent'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
